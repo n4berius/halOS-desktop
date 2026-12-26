@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "halos-desktop",
+  "bundle": {
+    "targets": ["deb", "rpm"],
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux.desktop",
+        "files": {
+          "/usr/share/doc/halos-desktop/LICENSE": "../LICENSE",
+          "/usr/share/doc/halos-desktop/hanken-grotesk-OFL.txt": "../node_modules/@fontsource/hanken-grotesk/LICENSE"
+        }
+      },
+      "rpm": {
+        "desktopTemplate": "linux.desktop",
+        "files": {
+          "/usr/share/doc/halos-desktop/LICENSE": "../LICENSE",
+          "/usr/share/doc/halos-desktop/hanken-grotesk-OFL.txt": "../node_modules/@fontsource/hanken-grotesk/LICENSE"
+        }
+      }
+    }
+  }
+}

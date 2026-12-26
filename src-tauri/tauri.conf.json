@@ -1,0 +1,45 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "halOS Desktop",
+  "mainBinaryName": "halos-desktop",
+  "identifier": "io.github.n4berius.halos",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "halOS Desktop",
+        "width": 1000,
+        "height": 700,
+        "minWidth": 360,
+        "minHeight": 480
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "freezePrototype": true,
+      "capabilities": ["main"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "publisher": "halOS",
+    "category": "Utility",
+    "license": "Apache-2.0",
+    "shortDescription": "The desktop app for halOS",
+    "longDescription": "The app for halOS, the operating system that turns a Strix Halo machine into an LLM server.",
+    "homepage": "https://github.com/n4berius/halOS-desktop",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}
