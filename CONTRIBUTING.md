@@ -1,0 +1,73 @@
+# Contributing
+
+Bug reports, ideas and pull requests are welcome. Please follow the [code of conduct](CODE_OF_CONDUCT.md). Report a security problem [privately](SECURITY.md), not in an issue or a pull request.
+
+This repository is the app. The server it talks to is [halOS](https://github.com/n4berius/halOS).
+
+## Pull requests
+
+1. The app's features start after halOS 0.2.0 is out. Open an issue before anything bigger than a fix, so that nobody builds what won't be taken.
+2. Fork the repository, make a branch, and open a pull request against `main`.
+3. The **Checks** workflow runs for it. It needs no key or secret. The maintainer may have to press a button before it runs for your first pull request.
+4. The maintainer decides what is merged.
+
+What you contribute comes under the [Apache License 2.0](LICENSE), like the rest of the app, as its section 5 says. There is nothing to sign. Code, pictures or fonts from elsewhere need a licence that fits, and say where they are from.
+
+## Build and try
+
+On Ubuntu 24.04 or Debian you need these, and for other systems see [what Tauri needs](https://v2.tauri.app/start/prerequisites/):
+
+```
+sudo apt-get install build-essential curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+```
+
+You also need [Rust](https://rustup.rs) and [Node.js](https://nodejs.org) 22.12 or newer. `rust-toolchain.toml` picks the Rust version by itself.
+
+```
+npm ci --ignore-scripts
+npm run tauri dev       # the app, which reloads as you edit
+npm run tauri build     # the .deb and .rpm, in target/release/bundle/
+```
+
+## Commits
+
+Commit messages follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/): `<type>[(scope)][!]: <description>`.
+
+- **Types:** `feat` for something new, `fix` for a bug, and otherwise `docs`, `test`, `ci`, `build`, `refactor`, `perf`, `style` or `chore`.
+- **Breaking changes** have a `!` before the colon, or a `BREAKING CHANGE:` footer that says what to do.
+- Merge commits too, for example `chore: merge main`.
+
+## Checks
+
+The **Checks** workflow runs for every pull request and for every change on `main`. To run the same on your computer, after `npm ci --ignore-scripts`:
+
+```
+npm run build
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+npm run tauri -- build -- --locked
+shellcheck tests/packages.sh
+tests/packages.sh
+xvfb-run -a node tests/window.mjs
+```
+
+The last three need a few more things: `sudo apt-get install shellcheck rpm xvfb xauth webkit2gtk-driver` and `cargo install tauri-driver --locked --version 2.2.0`.
+
+`tests/window.mjs` opens the app and looks at it at its normal size, at the width of a phone, and in the dark look, and checks that the window can't be sent to a web page. The pictures are kept in `test-output/`. When you add a screen, add it there.
+
+The workflow also asks `cargo audit` and `npm audit` whether a package has a known problem, and does so once a week as well.
+
+## Versions
+
+The app has one version number, in the root `Cargo.toml`. It is not tied to halOS's. `src-tauri/tauri.conf.json` repeats it, because an Android build reads it only there; a test keeps the two the same.
+
+## Icons
+
+The icons in `src-tauri/icons/` are made from `docs/images/icon.svg`, halOS's logo:
+
+```
+npm run tauri icon docs/images/icon.svg -- --output /tmp/icons
+```
+
+Copy over only the files that are already in `src-tauri/icons/`.

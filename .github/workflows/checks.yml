@@ -1,0 +1,95 @@
+name: Checks
+# Checks every change before it reaches main, and main itself: the page, the Rust code, the Linux
+# packages and the window they open. Once a week it also asks whether a package that the app is
+# built from has a known problem.
+# It gets no secrets and may only read the repository, so it is safe for pull requests from anyone.
+# It builds the .deb and .rpm but keeps and publishes neither.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "41 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event_name }}-${{ github.ref }}
+  # A newer push to a pull request takes the place of the one before.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  app:
+    name: App on Linux
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install what Tauri builds with, and what looks at the window
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm xvfb xauth webkit2gtk-driver
+      - name: Install the Rust that rust-toolchain.toml names
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal -c rustfmt,clippy
+      # Without the packages' own install scripts: none is needed to build the app.
+      - run: node --version && npm ci --ignore-scripts --no-audit --no-fund
+      - name: The page
+        run: npm run build
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - name: Build the .deb and .rpm
+        run: npm run tauri -- build -- --locked
+      - name: Look into the packages
+        run: |
+          shellcheck tests/packages.sh
+          tests/packages.sh
+      - name: Open the window and look at it
+        run: |
+          cargo install tauri-driver --locked --version 2.2.0
+          xvfb-run -a -s "-screen 0 1280x900x24" node tests/window.mjs
+        timeout-minutes: 10
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: window-pictures
+          path: test-output/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  audit:
+    name: Known problems in the packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Rust that rust-toolchain.toml names
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked --version 0.23.0
+      - name: The Rust packages in Cargo.lock
+        run: cargo audit
+      - name: The JavaScript packages
+        if: "!cancelled()"
+        run: npm audit
+
+  # One name for all of the above, so that a rule or a person has one thing to look at.
+  passed:
+    name: All checks passed
+    if: always() && github.event_name != 'schedule'
+    needs: [app, audit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [[ ! "$RESULTS" =~ (failure|cancelled|skipped) ]]

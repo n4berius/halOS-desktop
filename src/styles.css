@@ -1,0 +1,26 @@
+/* The look of halOS's web page after its redesign. The values come from ui/src/styles.css and
+   ui/src/frame.css in the halOS repository (https://github.com/n4berius/halOS/pull/86). Keep them
+   in step with halOS, so that both look like one product. Add more of them when a screen needs them. */
+:root {
+  --bg: #fcfcfb; --pn: #fff; --ink: #1a1b1e; --mut: #666a72; --ln: #e7e7e3; --ctl: #cfcfc9;
+  --halo: #2456e6; --ac: #1f4ad6;
+  --radius: 10px; --radius-s: 7px; --tap: 34px; --gap: 14px;
+  --font: 'Hanken Grotesk', system-ui, sans-serif;
+  color-scheme: light;
+}
+:root.dark {
+  --bg: #161618; --pn: #1d1d20; --ink: #e9e9ea; --mut: #9a9ca3; --ln: #2a2a2e; --ctl: #3d3e43;
+  --halo: #7d9bff; --ac: #8ba8ff;
+  color-scheme: dark;
+}
+@media (pointer: coarse) { :root { --tap: 44px; } }
+
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; font: 14px/1.5 var(--font); background: var(--bg); color: var(--ink); }
+h1, p { margin: 0; }
+.mut { color: var(--mut); }
+
+.empty { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px 16px; text-align: center; }
+.empty svg { flex: none; margin-bottom: 10px; }
+.empty h1 { font-size: 24px; line-height: 1.25; letter-spacing: -.02em; }
+.empty p { max-width: 520px; }

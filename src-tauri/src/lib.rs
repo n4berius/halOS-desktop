@@ -1,0 +1,112 @@
+//! halOS Desktop. This library is the app on every platform; `main.rs` only starts it on a computer.
+//! What only a desktop can do goes in a module of its own behind `#[cfg(desktop)]`, so that an
+//! Android build stays possible.
+
+use tauri::{Url, Wry, plugin::TauriPlugin};
+
+/// Opens the window and runs until it is closed.
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(own_pages_only())
+        .run(tauri::generate_context!())
+        .expect("halOS Desktop could not start");
+}
+
+/// Keeps the window on the app's own page. The content security policy limits what the page loads,
+/// not where the window goes.
+fn own_pages_only() -> TauriPlugin<Wry> {
+    tauri::plugin::Builder::new("own-pages")
+        .on_navigation(|_, url| is_own_page(url))
+        .build()
+}
+
+fn is_own_page(url: &Url) -> bool {
+    match (url.scheme(), url.host_str()) {
+        ("tauri", Some("localhost")) => true,      // Linux and macOS
+        ("http", Some("tauri.localhost")) => true, // Windows and Android
+        ("http", Some("localhost")) => cfg!(dev) && url.port() == Some(1420), // `npm run tauri dev`
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn parse(text: &str) -> Value {
+        serde_json::from_str(text).expect("valid JSON")
+    }
+
+    fn config() -> Value {
+        parse(include_str!("../tauri.conf.json"))
+    }
+
+    /// The page may ask the app for nothing. A permission is added on purpose, together with the
+    /// feature that needs it, and this test then names it.
+    #[test]
+    fn the_window_has_no_permissions() {
+        let capability = parse(include_str!("../capabilities/main.json"));
+        assert_eq!(capability["windows"], json!(["main"]));
+        assert_eq!(capability["permissions"], json!([]));
+        assert_eq!(capability.get("remote"), None);
+    }
+
+    /// The window's security settings, in full. A change to them is made here as well.
+    #[test]
+    fn the_page_is_locked_down() {
+        assert_eq!(
+            config()["app"]["security"],
+            json!({
+                "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                "freezePrototype": true,
+                // Without this list, every file in capabilities/ would be switched on.
+                "capabilities": ["main"]
+            })
+        );
+    }
+
+    /// Tauri merges a platform's own file, such as tauri.linux.conf.json, over tauri.conf.json.
+    #[test]
+    fn no_platform_loosens_it() {
+        for entry in std::fs::read_dir(env!("CARGO_MANIFEST_DIR")).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            assert!(
+                !name.ends_with(".json5") && !name.starts_with("Tauri."),
+                "{name}: settings go in tauri*.conf.json, where this test reads them"
+            );
+            if name != "tauri.conf.json"
+                && name.starts_with("tauri.")
+                && name.ends_with(".conf.json")
+            {
+                let other = parse(&std::fs::read_to_string(&path).unwrap());
+                let app = other.get("app");
+                assert!(
+                    app.is_none_or(|a| a.is_object() && a.get("security").is_none()),
+                    "{name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_window_stays_on_its_own_page() {
+        let own = |url: &str| is_own_page(&url.parse().unwrap());
+        assert!(own("tauri://localhost/"));
+        assert!(own("http://tauri.localhost/index.html"));
+        assert_eq!(own("http://localhost:1420/"), cfg!(dev));
+        assert!(!own("http://localhost:8080/"));
+        assert!(!own("https://tauri.localhost.example.com/"));
+        assert!(!own("https://example.com/"));
+        assert!(!own("file:///etc/passwd"));
+        assert!(!own("data:text/html,hello"));
+    }
+
+    /// Android takes its version from tauri.conf.json only; without it every APK would say 1.0.
+    #[test]
+    fn one_version() {
+        assert_eq!(config()["version"], env!("CARGO_PKG_VERSION"));
+    }
+}

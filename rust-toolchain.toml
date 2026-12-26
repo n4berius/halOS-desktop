@@ -1,0 +1,5 @@
+# The Rust that builds, checks and tests the app. halOS uses the same one.
+[toolchain]
+channel = "1.97.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
