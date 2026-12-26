@@ -47,19 +47,20 @@ cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 npm run tauri -- build -- --locked
+shellcheck tests/packages.sh
 tests/packages.sh
 xvfb-run -a node tests/window.mjs
 ```
 
-The last two need a few more things: `sudo apt-get install rpm xvfb xauth webkit2gtk-driver` and `cargo install tauri-driver --locked --version 2.2.0`.
+The last three need a few more things: `sudo apt-get install shellcheck rpm xvfb xauth webkit2gtk-driver` and `cargo install tauri-driver --locked --version 2.2.0`.
 
-`tests/window.mjs` opens the app and looks at it at its normal size, at the width of a phone, and in the dark look. The pictures are kept in `test-output/`. When you add a screen, add it there.
+`tests/window.mjs` opens the app and looks at it at its normal size, at the width of a phone, and in the dark look, and checks that the window can't be sent to a web page. The pictures are kept in `test-output/`. When you add a screen, add it there.
 
 The workflow also asks `cargo audit` and `npm audit` whether a package has a known problem, and does so once a week as well.
 
 ## Versions
 
-The app has one version number, in the root `Cargo.toml`. It is not tied to halOS's.
+The app has one version number, in the root `Cargo.toml`. It is not tied to halOS's. `src-tauri/tauri.conf.json` repeats it, because an Android build reads it only there; a test keeps the two the same.
 
 ## Icons
 

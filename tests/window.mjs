@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -43,7 +44,9 @@ async function eventually(what, check) {
 
 /** Starts the app under tauri-driver, hands it to `look`, and closes it again. */
 async function open(env, look) {
-  const driver = spawn('tauri-driver', ['--port', '4444'], { stdio: 'inherit', env: { ...process.env, ...env } })
+  // Cut off from the desktop you work on: otherwise its dark mode or its screen would be used.
+  const own = { DBUS_SESSION_BUS_ADDRESS: 'disabled:', GDK_BACKEND: 'x11' }
+  const driver = spawn('tauri-driver', ['--port', '4444'], { stdio: 'inherit', env: { ...process.env, ...own, ...env } })
   const failed = new Promise((_, reject) => driver.once('error', reject))
   let session
   try {
@@ -71,7 +74,8 @@ mkdirSync(out, { recursive: true })
 await open({ GTK_THEME: 'Adwaita' }, async ({ run, resize, picture }) => {
   // The style sheet and the font arrived, so the content security policy lets the app's own files in.
   assert.equal(await run("return getComputedStyle(document.querySelector('h1')).fontSize"), '24px')
-  await eventually('the font', () => run(`return document.fonts.check('700 24px "Hanken Grotesk"') && document.fonts.status === 'loaded'`))
+  await eventually('the font', () => run(`return [...document.fonts]
+    .some((f) => f.family.includes('Hanken Grotesk') && f.weight === '700' && f.status === 'loaded')`))
   assert.equal(await run('return Object.isFrozen(Object.prototype)'), true, 'freezePrototype is off')
   assert.equal(await run("return document.documentElement.classList.contains('dark')"), false)
 
@@ -84,6 +88,21 @@ await open({ GTK_THEME: 'Adwaita' }, async ({ run, resize, picture }) => {
     assert.deepEqual(sticking, [], `sticks out at ${width}`)
     assert.equal(await run('return document.documentElement.scrollWidth <= innerWidth'), true, `scrolls sideways at ${width}`)
     await picture(`light-${width}`)
+  }
+
+  // The window can't be sent to a web page, and can't open one in a new window.
+  let asked = 0
+  const web = createServer((_, response) => { asked += 1; response.end('<h1>a page from the network</h1>') })
+  await new Promise((done) => web.listen(0, '127.0.0.1', done))
+  const address = `http://127.0.0.1:${web.address().port}/`
+  try {
+    await run(`window.open('${address}'); setTimeout(() => { location.href = '${address}' })`)
+    await sleep(2000)
+    assert.equal(asked, 0, 'the window asked a web server for a page')
+    assert.equal(await run("return document.querySelector('h1').textContent"), 'halOS Desktop')
+  } finally {
+    web.close()
+    web.closeAllConnections()
   }
 })
 

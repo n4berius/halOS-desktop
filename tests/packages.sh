@@ -5,8 +5,8 @@ set -eu
 cd "$(dirname "$0")/.."
 
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
-deb=target/release/bundle/deb/halos-desktop_${version}_amd64.deb
-rpm=target/release/bundle/rpm/halos-desktop-${version}-1.x86_64.rpm
+deb=target/release/bundle/deb/halos-desktop_${version}_$(dpkg --print-architecture).deb
+rpm=target/release/bundle/rpm/halos-desktop-${version}-1.$(uname -m).rpm
 files='/usr/bin/halos-desktop
 /usr/share/applications/halos-desktop.desktop
 /usr/share/doc/halos-desktop/LICENSE

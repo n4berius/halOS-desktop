@@ -1,0 +1,5 @@
+# Makes every command of the app's own need a permission. Without a file in this folder, the page
+# could call any command that the app defines.
+[[permission]]
+identifier = "nothing"
+description = "Allows nothing."
