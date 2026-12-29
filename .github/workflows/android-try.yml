@@ -71,7 +71,11 @@ jobs:
           timeout 120 sh -c 'until curl -sf -o /dev/null http://127.0.0.1:8080/api/session; do sleep 2; done'
           # Android's own parts may still be starting, or starting again.
           timeout 120 sh -c 'until adb shell pm path android >/dev/null 2>&1; do sleep 5; done'
-          adb install "$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk')"
+          apk="$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk')"
+          for try in 1 2 3 4 5; do
+            adb install "$apk" && break
+            sleep 45
+          done
           node tests/android.mjs
         timeout-minutes: 10
       - name: What went wrong
@@ -80,6 +84,14 @@ jobs:
           tail -n 40 halos.log emulator.log || true
           timeout 30 adb logcat -d | grep -iE 'halos|tauri|AndroidRuntime|chromium' | tail -n 80 || true
         timeout-minutes: 2
+      - name: The pictures, small, in the log
+        if: always()
+        run: |
+          for p in test-output/*.png; do
+            [ -f "$p" ] || continue
+            convert "$p" -resize 360 -strip -quality 70 small.jpg
+            echo "PICTURE $(basename "$p" .png) $(base64 -w0 small.jpg)"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

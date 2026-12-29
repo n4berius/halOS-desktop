@@ -28,6 +28,7 @@ async function eventually(what, check, seconds = 40) {
     await sleep(250)
   }
   picture('gave-up')
+  console.log(shell('uiautomator', 'dump', '/sdcard/screen.xml'), shell('cat', '/sdcard/screen.xml').match(/text="[^"]+"/g)?.join(' '))
   throw new Error(`Gave up waiting for ${what}${last ? `: ${last.message}` : ''}`)
 }
 
@@ -78,7 +79,8 @@ async function start() {
   return run
 }
 
-const says = (run, text) => eventually(text, () => run(`return document.body.innerText.includes(${JSON.stringify(text)})`))
+// textContent: on a phone the list of chats, with who is signed in, waits off the screen.
+const says = (run, text) => eventually(text, () => run(`return document.body.textContent.includes(${JSON.stringify(text)})`))
 const click = (run, label) => run(`[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`)
 const type = (run, selector, text) => run(`const e = document.querySelector('${selector}'); e.value = ${JSON.stringify(text)}; e.dispatchEvent(new Event('input', { bubbles: true }))`)
 /** Android may ask before an app reaches the local network: from version 17 on. */
