@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: android-try-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   emulator:
     name: Pair on an emulator
@@ -38,7 +41,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          image=$("$sdk/sdkmanager" --list 2>/dev/null | grep -oE '^ *system-images;android-[0-9.]+;google_apis;x86_64' | tr -d ' ' | sort -t- -k3 -V | tail -n 1)
+          # 37.0 is the first that asks before an app reaches the local network.
+          image="system-images;android-37.0;google_apis;x86_64"
           echo "$image"
           # A download from Google now and then arrives broken.
           for try in 1 2 3; do
@@ -47,9 +51,11 @@ jobs:
           echo no | "$sdk/avdmanager" create avd -n phone -k "$image" -d pixel_6
           "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated > emulator.log 2>&1 &
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          "$ANDROID_HOME/platform-tools/adb" wait-for-device
-          timeout 600 sh -c 'until [ "$($ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done'
+          if ! timeout 600 sh -c 'until [ "$($ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 5; done'; then
+            cat emulator.log; df -h; "$ANDROID_HOME/platform-tools/adb" devices; exit 1
+          fi
           sleep 30
+        timeout-minutes: 15
       - name: Try the app
         run: |
           (cd halos && HALOSD_BIN="$PWD/target/debug/halosd" HALOS_LISTEN_APPS=127.0.0.1:8739 dev/run.sh > ../halos.log 2>&1 &)
