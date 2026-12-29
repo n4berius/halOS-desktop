@@ -9,7 +9,7 @@ tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tai
 apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk')
 
 fail() { echo "$1" >&2; exit 1; }
-[ "$(echo "$apk" | wc -l)" -eq 1 ] && [ -f "$apk" ] || fail "expected one APK, found: $apk"
+if [ "$(echo "$apk" | wc -l)" -ne 1 ] || [ ! -f "$apk" ]; then fail "expected one APK, found: $apk"; fi
 
 "$tools/apksigner" verify "$apk" || fail "$apk: not signed"
 about=$("$tools/aapt2" dump badging "$apk")
