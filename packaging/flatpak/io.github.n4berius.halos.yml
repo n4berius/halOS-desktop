@@ -1,0 +1,36 @@
+# The Flatpak, for systems such as Fedora Silverblue. It is made from the files in the .deb, so
+# build.sh unpacks that into deb/ first. It is installed from a file and is not on Flathub.
+id: io.github.n4berius.halos
+runtime: org.gnome.Platform
+runtime-version: "50"
+sdk: org.gnome.Sdk
+command: halos-desktop
+finish-args:
+  # To reach the halOS server.
+  - --share=network
+  # The window.
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # The system's key store, where the pairing is kept.
+  - --talk-name=org.freedesktop.secrets
+  # To find a name such as halos.local, which a Flatpak can't do by itself.
+  - --system-talk-name=org.freedesktop.Avahi
+modules:
+  - name: halos-desktop
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 usr/bin/halos-desktop /app/bin/halos-desktop
+      - install -Dm644 -t /app/share/licenses/io.github.n4berius.halos usr/share/doc/halos-desktop/*
+      - install -Dm644 usr/share/icons/hicolor/32x32/apps/halos-desktop.png /app/share/icons/hicolor/32x32/apps/io.github.n4berius.halos.png
+      - install -Dm644 usr/share/icons/hicolor/128x128/apps/halos-desktop.png /app/share/icons/hicolor/128x128/apps/io.github.n4berius.halos.png
+      - install -Dm644 io.github.n4berius.halos.desktop /app/share/applications/io.github.n4berius.halos.desktop
+      - install -Dm644 io.github.n4berius.halos.metainfo.xml /app/share/metainfo/io.github.n4berius.halos.metainfo.xml
+    sources:
+      - type: dir
+        path: deb
+      - type: file
+        path: io.github.n4berius.halos.desktop
+      - type: file
+        path: io.github.n4berius.halos.metainfo.xml

@@ -36,3 +36,5 @@ keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync
 # feature of that name also pulls its other D-Bus library into Cargo.lock, which has a known problem.
 [target.'cfg(target_os = "linux")'.dependencies]
 dbus-secret-service = { version = "4", features = ["crypto-rust"] }
+# To ask Avahi for a name such as halos.local. The key store above uses this library too.
+dbus = "0.9"

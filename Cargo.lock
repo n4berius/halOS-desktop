@@ -1366,6 +1366,7 @@ dependencies = [
 name = "halos-desktop"
 version = "0.0.1"
 dependencies = [
+ "dbus",
  "dbus-secret-service",
  "gethostname",
  "hmac 0.13.0",

@@ -4,6 +4,8 @@
 //! code from halOS's web page, and each side proves which certificate it saw, so that nobody in
 //! between can pass for the server. From then on only that certificate is accepted.
 
+#[cfg(target_os = "linux")]
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -182,6 +184,51 @@ impl ServerCertVerifier for Pin {
     }
 }
 
+/// The system's way of finding a name, and then, for a name like halos.local, the program on Linux
+/// that knows such names (Avahi). A Flatpak can't use the system's own way for those.
+#[cfg(target_os = "linux")]
+struct Names;
+
+#[cfg(target_os = "linux")]
+impl reqwest::dns::Resolve for Names {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let name = name.as_str().to_owned();
+            let found = tauri::async_runtime::spawn_blocking(move || find(&name)).await??;
+            Ok(Box::new(found.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn find(name: &str) -> std::io::Result<Vec<SocketAddr>> {
+    // The port is put in by whoever asked.
+    match (name, 0).to_socket_addrs() {
+        Ok(found) => Ok(found.collect()),
+        Err(e) => match name.trim_end_matches('.').ends_with(".local") {
+            true => avahi(name).map(|a| vec![SocketAddr::new(a, 0)]).ok_or(e),
+            false => Err(e),
+        },
+    }
+}
+
+/// Asks Avahi for the IPv4 address of a name, over the system's D-Bus.
+#[cfg(target_os = "linux")]
+fn avahi(name: &str) -> Option<IpAddr> {
+    let bus = dbus::blocking::Connection::new_system().ok()?;
+    let server = bus.with_proxy("org.freedesktop.Avahi", "/", Duration::from_secs(8));
+    // Any network card, either protocol to ask with, an IPv4 address as the answer.
+    type Found = (i32, i32, String, i32, String, u32);
+    let (_, _, _, _, address, _): Found = server
+        .method_call(
+            "org.freedesktop.Avahi.Server",
+            "ResolveHostName",
+            (-1i32, -1i32, name, 0i32, 0u32),
+        )
+        .ok()?;
+    address.parse().ok()
+}
+
 fn client(pin: Arc<Pin>) -> Done<reqwest::Client> {
     let can_not = |_| Failed::new("The app can't make an encrypted connection on this device.");
     let config = ClientConfig::builder_with_provider(provider())
@@ -190,7 +237,10 @@ fn client(pin: Arc<Pin>) -> Done<reqwest::Client> {
         .dangerous()
         .with_custom_certificate_verifier(pin)
         .with_no_client_auth();
-    reqwest::Client::builder()
+    let builder = reqwest::Client::builder();
+    #[cfg(target_os = "linux")]
+    let builder = builder.dns_resolver(Arc::new(Names));
+    builder
         .tls_backend_preconfigured(config)
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
