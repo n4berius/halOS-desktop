@@ -40,7 +40,10 @@ jobs:
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           image=$("$sdk/sdkmanager" --list 2>/dev/null | grep -oE '^ *system-images;android-[0-9.]+;google_apis;x86_64' | tr -d ' ' | sort -t- -k3 -V | tail -n 1)
           echo "$image"
-          yes | "$sdk/sdkmanager" "$image" emulator platform-tools > /dev/null
+          # A download from Google now and then arrives broken.
+          for try in 1 2 3; do
+            yes | "$sdk/sdkmanager" "$image" emulator platform-tools > /dev/null && break
+          done
           echo no | "$sdk/avdmanager" create avd -n phone -k "$image" -d pixel_6
           "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated > emulator.log 2>&1 &
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
