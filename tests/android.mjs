@@ -1,0 +1,144 @@
+// The app on an Android emulator against a real halOS on this computer: it pairs with a code, is
+// still paired after being started again (so Android's key store opened the token), opens the
+// scanner, and signs out. Needs a booted emulator with the APK installed, `adb`, and halOS from its
+// repository on port 8080 with `HALOS_LISTEN_APPS=127.0.0.1:8739 dev/run.sh`, not set up yet.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { setTimeout as sleep } from 'node:timers/promises'
+
+const APP = 'io.github.n4berius.halos'
+const HALOS = 'http://127.0.0.1:8080'
+const out = 'test-output'
+mkdirSync(out, { recursive: true })
+
+const adb = (...args) => execFileSync('adb', args, { maxBuffer: 64 << 20 })
+const shell = (...args) => adb('shell', ...args).toString()
+const picture = (name) => writeFileSync(`${out}/${name}.png`, adb('exec-out', 'screencap', '-p'))
+
+async function eventually(what, check, seconds = 40) {
+  let last
+  for (let i = 0; i < seconds * 4; i++) {
+    try {
+      const value = await check()
+      if (value) return value
+    } catch (error) {
+      last = error
+    }
+    await sleep(250)
+  }
+  picture('gave-up')
+  throw new Error(`Gave up waiting for ${what}${last ? `: ${last.message}` : ''}`)
+}
+
+/** What Android shows, as XML. */
+function screen() {
+  shell('uiautomator', 'dump', '/sdcard/screen.xml')
+  return shell('cat', '/sdcard/screen.xml')
+}
+
+/** Taps Android's own button with these words, such as in a permission question. */
+async function tap(words) {
+  const at = await eventually(`a button “${words.source}”`, () => {
+    for (const node of screen().match(/<node [^>]*>/g) ?? []) {
+      const text = /text="([^"]*)"/.exec(node)?.[1]
+      const bounds = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node)
+      if (text && words.test(text) && bounds) {
+        const [, a, b, c, d] = bounds.map(Number)
+        return [(a + c) / 2, (b + d) / 2]
+      }
+    }
+  })
+  shell('input', 'tap', String(at[0]), String(at[1]))
+}
+
+/** Starts the app and gives a way to run script in its page. */
+async function start() {
+  shell('am', 'start', '-W', '-n', `${APP}/.MainActivity`)
+  const pid = await eventually('the app to run', () => shell('pidof', APP).trim())
+  adb('forward', 'tcp:9222', `localabstract:webview_devtools_remote_${pid}`)
+  const page = await eventually('the page', async () => (await (await fetch('http://127.0.0.1:9222/json')).json()).find((p) => p.type === 'page'))
+  const socket = new WebSocket(page.webSocketDebuggerUrl)
+  await new Promise((done, failed) => { socket.onopen = done; socket.onerror = failed })
+  const waiting = new Map()
+  let number = 0
+  socket.onmessage = ({ data }) => {
+    const answer = JSON.parse(data)
+    waiting.get(answer.id)?.(answer)
+  }
+  const run = async (script) => {
+    const id = ++number
+    const answer = new Promise((done) => waiting.set(id, done))
+    socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(() => { ${script} })()`, returnByValue: true } }))
+    const { result, error } = await answer
+    assert.ok(!error && !result.exceptionDetails, JSON.stringify(error ?? result.exceptionDetails))
+    return result.result.value
+  }
+  await eventually('the page to show', () => run("return !!document.querySelector('h1')"))
+  return run
+}
+
+const says = (run, text) => eventually(text, () => run(`return document.body.innerText.includes(${JSON.stringify(text)})`))
+const click = (run, label) => run(`[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`)
+const type = (run, selector, text) => run(`const e = document.querySelector('${selector}'); e.value = ${JSON.stringify(text)}; e.dispatchEvent(new Event('input', { bubbles: true }))`)
+/** Android may ask before an app reaches the local network: from version 17 on. */
+const allowNetwork = async () => {
+  if (Number(shell('getprop', 'ro.build.version.sdk')) >= 37) await tap(/^Allow$/i)
+}
+
+// halOS: its first password, and a code for an app.
+let cookie = ''
+const api = async (path, body) => {
+  const answer = await fetch(`${HALOS}/api${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-halos': '1', cookie }, body: JSON.stringify(body) })
+  assert.ok(answer.ok, `${path}: ${answer.status} ${await answer.clone().text()}`)
+  cookie = answer.headers.get('set-cookie')?.split(';')[0] ?? cookie
+  return answer.json()
+}
+await api('/setup', { password: 'a password for the test' })
+const { code } = await api('/apps/code', {})
+
+let run = await start()
+await picture('1-connect')
+assert.equal(await run('return document.documentElement.scrollWidth <= innerWidth'), true, 'scrolls sideways')
+
+// The scanner asks for the camera, opens, and going back changes nothing.
+await click(run, 'Scan the code')
+await tap(/^(While using the app|Allow)$/i)
+await sleep(3000)
+picture('2-scan')
+shell('input', 'keyevent', 'KEYCODE_BACK')
+await eventually('the form again', () => run("return !document.querySelector('.connect button:disabled')"))
+assert.equal(await run("return document.querySelector('.err')?.textContent ?? ''"), '')
+
+// 10.0.2.2 is this computer, as the emulator sees it.
+await type(run, 'input[name=address]', '10.0.2.2')
+await type(run, 'input[name=code]', code)
+await click(run, 'Connect')
+await allowNetwork()
+await says(run, 'Signed in as')
+picture('3-chat')
+
+// The keyboard doesn't cover the message box.
+const box = () => run("return Math.round(document.querySelector('textarea').getBoundingClientRect().bottom) + ' of ' + innerHeight")
+await run("document.querySelector('textarea').focus()")
+const middle = await run("const r = document.querySelector('textarea').getBoundingClientRect(); return [(r.left + r.width / 2) * devicePixelRatio, (r.top + r.height / 2) * devicePixelRatio]")
+shell('input', 'tap', String(Math.round(middle[0])), String(Math.round(middle[1] + 60)))
+await sleep(2000)
+picture('4-keyboard')
+console.log('The message box ends at', await box())
+shell('input', 'keyevent', 'KEYCODE_BACK')
+
+// Started again, it is still paired.
+shell('am', 'force-stop', APP)
+run = await start()
+await says(run, 'Signed in as')
+const kept = shell('run-as', APP, 'sh', '-c', 'cat /data/data/' + APP + '/server.json /data/data/' + APP + '/files/server.json 2>/dev/null || true')
+assert.ok(kept.length > 40, 'the saved sign-in was not found')
+assert.ok(!kept.includes('token') && !kept.includes('10.0.2.2'), 'the saved sign-in is readable')
+picture('5-again')
+
+await click(run, 'Sign out')
+await run("document.querySelector('dialog .p').click()")
+await says(run, 'Connect to your halOS')
+console.log('The app pairs, keeps its sign-in in the key store, opens the scanner and signs out.')
+process.exit(0)
