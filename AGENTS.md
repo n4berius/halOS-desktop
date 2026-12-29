@@ -23,7 +23,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you commit: commit messages, chec
 
 - **Text people read:** plain words, for someone who doesn't know Linux.
 - **The look** follows halOS's web page, so that both feel like one product. Check every screen at full size and at 360 pixels wide (`tests/window.mjs`), in light and dark.
-- **Platforms:** the app is meant for Windows (x86 and ARM, not signed), Linux (x86 and ARM: deb, rpm, AppImage, Flatpak), macOS and Android (an APK to sideload). Only Linux is built today. Keep what every platform can do in `lib.rs`. Put what only a computer can do in a module behind `#[cfg(desktop)]`, with a capability that names those platforms only.
+- **Platforms:** the app is meant for Windows (x86 and ARM, not signed), Linux (x86 and ARM: deb, rpm, AppImage, Flatpak), macOS and Android (an APK to sideload). Only Linux and Android (ARM, debug) are built today. The Android project is generated (`tauri android init`) and not committed. Keep what every platform can do in `lib.rs`. Put what only a computer can do in a module behind `#[cfg(desktop)]`, with a capability that names those platforms only.
 - **The identifier** `io.github.n4berius.halos` stays. Changing it after someone installed the app would lose their data, and make a different app on Android. It has only letters, digits and dots, which every platform accepts.
 
 ## Safety
