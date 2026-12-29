@@ -29,6 +29,18 @@ npm run tauri dev       # the app, which reloads as you edit
 npm run tauri build     # the .deb and .rpm, in target/release/bundle/
 ```
 
+## Android
+
+You need the Android SDK and NDK, and a JDK, as [Tauri's list](https://v2.tauri.app/start/prerequisites/#android) says, and then:
+
+```
+rustup target add aarch64-linux-android
+npm run tauri -- android init
+npm run tauri -- android build --debug --apk --target aarch64
+```
+
+`android init` makes the Android project in `src-tauri/gen/android/`, which is not in the repository. A debug APK is signed with a key of your own computer, so Android won't install it over one built elsewhere: remove that one first.
+
 ## Commits
 
 Commit messages follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/): `<type>[(scope)][!]: <description>`.
@@ -51,6 +63,8 @@ shellcheck tests/packages.sh
 tests/packages.sh
 xvfb-run -a node tests/window.mjs
 ```
+
+The **Checks** workflow also builds the APK above and looks into it with `tests/apk.sh`.
 
 The last three need a few more things: `sudo apt-get install shellcheck rpm xvfb xauth webkit2gtk-driver` and `cargo install tauri-driver --locked --version 2.2.0`.
 

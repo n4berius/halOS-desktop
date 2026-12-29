@@ -12,7 +12,7 @@ An app for your own computer or phone that connects to the halOS machine on your
 
 ## Platforms
 
-All of these are planned. Only the first is built today, and only to check that it builds.
+All of these are planned. Only the first and the last are built today, and only to check that they build.
 
 | System | Planned |
 |---|---|
@@ -23,7 +23,7 @@ All of these are planned. Only the first is built today, and only to check that 
 | macOS | |
 | Android | An APK that you install yourself, not from Google Play |
 
-The checks of each change build the `.deb` and `.rpm`, and open the program on a virtual screen. Nobody has installed them on a real computer yet, and none are published.
+The checks of each change build the `.deb`, `.rpm` and `.apk`, and open the program on a virtual screen. Nobody has installed them on a real computer or phone yet, and none are published.
 
 ## Build it yourself
 
