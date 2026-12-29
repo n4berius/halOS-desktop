@@ -98,7 +98,7 @@ const api = async (path, body) => {
   return answer.json()
 }
 await api('/setup', { password: 'a password for the test' })
-const { code } = await api('/apps/code', {})
+const { code } = await api('/apps/code', { manage: true })
 
 let run = await start()
 // The first frames take a while on an emulator.
@@ -122,6 +122,14 @@ await click(run, 'Connect')
 await allowNetwork()
 await says(run, 'Signed in as')
 picture('3-chat')
+
+// halOS's own page, in a screen of its own.
+await eventually('Manage halOS', () => run("return [...document.querySelectorAll('button')].some((b) => b.textContent === 'Manage halOS')"))
+await click(run, 'Manage halOS')
+await eventually('halOS’s page', () => /text="(Overview|Choose a model)"/.test(screen()))
+picture('3b-manage')
+shell('input', 'keyevent', 'KEYCODE_BACK')
+await eventually('the chat again', () => !screen().includes('‹ Chat'))
 
 // The keyboard doesn't cover the message box.
 const box = () => run("return Math.round(document.querySelector('textarea').getBoundingClientRect().bottom) + ' of ' + innerHeight")

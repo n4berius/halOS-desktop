@@ -12,13 +12,17 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 
 use crate::keys::KeyStore;
+use crate::manage::{self, Way};
 use crate::server::{self, Failed, Paired, Server};
+use crate::view;
 
 pub struct App {
     store: std::sync::Arc<dyn KeyStore>,
     device: String,
     /// The server in use, once it was read from the store.
     server: Mutex<Option<Server>>,
+    /// What "Manage halOS" goes through, once it was opened.
+    way: tokio::sync::Mutex<Option<Way>>,
     /// Replies that are being written, by the window's number for them.
     replies: Mutex<HashMap<u32, JoinHandle<()>>>,
 }
@@ -29,6 +33,7 @@ impl App {
             store,
             device,
             server: Default::default(),
+            way: Default::default(),
             replies: Default::default(),
         }
     }
@@ -63,6 +68,7 @@ impl App {
 
     async fn forget(&self) -> Result<(), Problem> {
         self.set(None);
+        *self.way.lock().await = None;
         let store = self.store.clone();
         blocking(move || store.clear()).await
     }
@@ -145,6 +151,30 @@ pub async fn unpair(app: State<'_, App>) -> Result<(), Problem> {
         let _ = server.ask(Method::DELETE, "/app/self", None).await;
     }
     app.forget().await
+}
+
+/// Opens halOS's web page, if this app may manage halOS.
+#[tauri::command]
+pub async fn manage(handle: AppHandle, app: State<'_, App>) -> Result<(), Problem> {
+    let server = app.paired().await?;
+    let me = server.ask(Method::GET, "/app/me", None).await?;
+    if me["manage"] != true {
+        return Err(Failed::new(
+            "This app may not manage halOS. On halOS's web page, open Connect an app, then \
+             halOS app, and switch on Manage halOS for it.",
+        )
+        .into());
+    }
+    let name = server.paired.hostname.clone();
+    let (address, port) = {
+        let mut way = app.way.lock().await;
+        if way.is_none() {
+            *way = Some(manage::open(server).await?);
+        }
+        let way = way.as_ref().expect("just made");
+        (way.address(), way.port)
+    };
+    view::show(&handle, &name, &address, port).map_err(|e| Failed::new(e).into())
 }
 
 /// Who is signed in, the model, and whether it runs.

@@ -229,6 +229,13 @@ fn avahi(name: &str) -> Option<IpAddr> {
     address.parse().ok()
 }
 
+/// A secret that nobody can guess.
+pub fn random() -> Option<String> {
+    let mut bytes = [0; 32];
+    provider().secure_random.fill(&mut bytes).ok()?;
+    Some(hex(&bytes))
+}
+
 fn client(pin: Arc<Pin>) -> Done<reqwest::Client> {
     let can_not = |_| Failed::new("The app can't make an encrypted connection on this device.");
     let config = ClientConfig::builder_with_provider(provider())
@@ -373,6 +380,26 @@ impl Server {
                 .body(body.to_string());
         }
         answer(r.send().await.map_err(lost)?).await
+    }
+
+    /// A request of halOS's own web page, and its answer as it comes. See manage.rs.
+    pub async fn hand_on(
+        &self,
+        method: Method,
+        path: &str,
+        headers: reqwest::header::HeaderMap,
+        body: reqwest::Body,
+    ) -> Done<reqwest::Response> {
+        // What the view sends starts with a slash, so the address can't be changed by it.
+        if !path.starts_with('/') {
+            return Err(Failed::new("halOS has no such page."));
+        }
+        self.request(method, path)
+            .headers(headers)
+            .body(body)
+            .send()
+            .await
+            .map_err(lost)
     }
 
     /// A reply of the model, handed on line by line as it is written. An engine may take minutes

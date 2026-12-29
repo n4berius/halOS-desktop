@@ -6,7 +6,12 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <application>
+    <application android:networkSecurityConfig="@xml/halos_network">
+        <!-- halOS's web page, for "Manage halOS". -->
+        <activity
+            android:name=".ManageActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:exported="false" />
         <!-- The library's own scanner lies on its side; this one stands as the phone does. -->
         <activity
             android:name=".ScanActivity"

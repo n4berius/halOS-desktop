@@ -104,6 +104,7 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
             </div>
           ))}
         </nav>
+        {status?.manage && <button type="button" class="b wide" onClick={() => api.manage().catch((e: Error) => { setDrawer(false); setError(e.message) })}>Manage halOS</button>}
         <div class="foot">
           <div class="fill"><b>{server.hostname}</b><div class="mut">{status ? 'Signed in as ' + status.user.name : server.address}</div></div>
           <button type="button" class="b" onClick={() => setAsking('out')}>Sign out</button>
