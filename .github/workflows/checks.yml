@@ -53,8 +53,8 @@ jobs:
       - name: Build the Flatpak from the .deb
         run: |
           shellcheck packaging/flatpak/build.sh
-          docker run --rm --privileged -v "$PWD:/src" ghcr.io/flathub-infra/flatpak-github-actions@sha256:d1aba0d45e41a49284af12dd09ffa98ca7d884a09ffee90cb7a5ff9cfb12b0d2 \
-            /src/packaging/flatpak/build.sh "$(cd target/release/bundle/deb && echo /src/target/release/bundle/deb/*.deb)" /src/target/release/halos-desktop.flatpak
+          docker run --rm --privileged -v "$PWD:/src" -w /src ghcr.io/flathub-infra/flatpak-github-actions@sha256:d1aba0d45e41a49284af12dd09ffa98ca7d884a09ffee90cb7a5ff9cfb12b0d2 \
+            bash -c 'packaging/flatpak/build.sh target/release/bundle/deb/*.deb target/release/halos-desktop.flatpak'
       - name: Open the window and look at it
         run: |
           cargo install tauri-driver --locked --version 2.2.0
