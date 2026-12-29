@@ -1,0 +1,44 @@
+name: Android test build
+# An app file (APK) for ARM phones, to try on a real phone. It runs only when someone asks for it,
+# and GitHub keeps the file for two weeks. It is not a release: it is a debug build, signed with a
+# key that is made on the runner and goes away with it, so a newer one only installs after the old
+# one is removed from the phone.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: APK for ARM phones
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Rust that rust-toolchain.toml names, and Rust for Android
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal -t aarch64-linux-android
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build the APK
+        env:
+          # Without the debugger's information the file is much smaller.
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_DEV_STRIP: symbols
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME" JAVA_HOME="$JAVA_HOME_17_X64"
+          npm run tauri -- android init --ci
+          npm run tauri -- android build --debug --apk --target aarch64 -- --locked
+      - name: Look into the APK
+        run: |
+          tests/apk.sh
+          cp "$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk')" halOS-test.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: halOS-android-test
+          path: halOS-test.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -42,6 +42,8 @@ npm run tauri -- android init
 npm run tauri -- android build --debug --apk --target aarch64
 ```
 
+To try the app on a phone without building it, run the **Android test build** workflow: it keeps an APK for two weeks. It is not a release.
+
 `android init` makes the Android project in `src-tauri/gen/android/`, which is not in the repository. A debug APK is signed with a key of your own computer, so Android won't install it over one built elsewhere: remove that one first.
 
 ## Commits
