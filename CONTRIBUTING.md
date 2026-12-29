@@ -27,7 +27,10 @@ You also need [Rust](https://rustup.rs) and [Node.js](https://nodejs.org) 22.12 
 npm ci --ignore-scripts
 npm run tauri dev       # the app, which reloads as you edit
 npm run tauri build     # the .deb and .rpm, in target/release/bundle/
+packaging/flatpak/build.sh target/release/bundle/deb/*.deb halos-desktop.flatpak
 ```
+
+The last line needs `flatpak-builder`, and `org.gnome.Platform` and `org.gnome.Sdk` 50 from Flathub.
 
 ## Android
 

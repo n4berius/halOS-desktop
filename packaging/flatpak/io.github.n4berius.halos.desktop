@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=halOS Desktop
+Comment=The desktop app for halOS
+Exec=halos-desktop
+Icon=io.github.n4berius.halos
+StartupWMClass=halos-desktop
+Categories=Utility;
+Terminal=false
