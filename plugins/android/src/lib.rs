@@ -12,8 +12,14 @@ use tauri::{
 };
 
 /// The Android half, once the plugin is set up.
-#[derive(Clone)]
 pub struct Android<R: Runtime = Wry>(PluginHandle<R>);
+
+// Not derived: that would ask the same of the runtime, which can't be copied.
+impl<R: Runtime> Clone for Android<R> {
+    fn clone(&self) -> Self {
+        Android(self.0.clone())
+    }
+}
 
 #[derive(Deserialize)]
 struct Text {
