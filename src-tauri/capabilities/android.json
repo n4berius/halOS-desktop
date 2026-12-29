@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "android",
+  "description": "What a phone's window may ask for besides main.json: the camera, to read a pairing code.",
+  "windows": ["main"],
+  "platforms": ["android"],
+  "permissions": ["halos-android:allow-scan"]
+}

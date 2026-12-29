@@ -7,9 +7,9 @@ use std::sync::Mutex;
 use reqwest::Method;
 use serde::Serialize;
 use serde_json::{Value, json};
-use tauri::State;
 use tauri::async_runtime::{JoinHandle, spawn, spawn_blocking};
 use tauri::ipc::Channel;
+use tauri::{AppHandle, State};
 
 use crate::keys::KeyStore;
 use crate::server::{self, Failed, Paired, Server};
@@ -100,9 +100,21 @@ pub struct Where {
     address: String,
 }
 
+/// On a phone, asks for the network first if Android wants that.
+async fn may_connect(_app: &AppHandle) -> Result<(), Problem> {
+    #[cfg(target_os = "android")]
+    crate::android::local_network(_app)
+        .await
+        .map_err(Failed::new)?;
+    Ok(())
+}
+
 /// The server the app is paired with, without asking it anything.
 #[tauri::command]
-pub async fn paired(app: State<'_, App>) -> Result<Option<Where>, Problem> {
+pub async fn paired(handle: AppHandle, app: State<'_, App>) -> Result<Option<Where>, Problem> {
+    if app.server().await?.is_some() {
+        may_connect(&handle).await?;
+    }
     Ok(app.server().await?.map(|s| Where {
         hostname: s.paired.hostname.clone(),
         address: s.paired.address.clone(),
@@ -110,7 +122,13 @@ pub async fn paired(app: State<'_, App>) -> Result<Option<Where>, Problem> {
 }
 
 #[tauri::command]
-pub async fn pair(app: State<'_, App>, address: String, code: String) -> Result<(), Problem> {
+pub async fn pair(
+    handle: AppHandle,
+    app: State<'_, App>,
+    address: String,
+    code: String,
+) -> Result<(), Problem> {
+    may_connect(&handle).await?;
     let paired = server::pair(&address, &code, &app.device).await?;
     let text = serde_json::to_string(&paired).map_err(|e| Failed::new(e.to_string()))?;
     let server = Server::new(paired)?;

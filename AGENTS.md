@@ -16,6 +16,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you commit: commit messages, chec
 | `src/` | the window's page |
 | `src-tauri/` | the Rust app. `src/lib.rs` is the app on every platform |
 | `src-tauri/capabilities/`, `src-tauri/permissions/` | what the page may ask the app to do |
+| `plugins/android/` | what needs Android itself: its key store, the local network question, the QR scanner |
 | `tests/` | the look at the window, and at the packages |
 | `docs/images/icon.svg` | the logo, copied from halOS |
 

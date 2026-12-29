@@ -50,6 +50,8 @@ input, textarea { width: 100%; min-height: var(--tap); padding: 7px 12px; border
 .connect h1 { font-size: 24px; line-height: 1.25; letter-spacing: -.02em; }
 .connect label { display: flex; flex-direction: column; gap: 4px; text-align: left; font-weight: 700; }
 .connect input { font-weight: 400; }
+.or { display: flex; align-items: center; gap: 10px; }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--ln); }
 .connect input.code { letter-spacing: .15em; }
 
 .chat { display: flex; height: 100vh; height: 100dvh; }

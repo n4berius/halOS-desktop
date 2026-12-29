@@ -2,6 +2,8 @@
 //! What only a desktop can do goes in a module of its own behind `#[cfg(desktop)]`, so that an
 //! Android build stays possible.
 
+#[cfg(target_os = "android")]
+mod android;
 mod commands;
 #[cfg(desktop)]
 mod desktop;
@@ -15,14 +17,26 @@ use tauri::{Manager, Url, Wry, plugin::TauriPlugin};
 /// Opens the window and runs until it is closed.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(own_pages_only())
+    let builder = tauri::Builder::default().plugin(own_pages_only());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_halos_android::init());
+    builder
         .setup(|app| {
             let file = keys::File(app.path().app_data_dir()?.join("server.json"));
             #[cfg(desktop)]
             let (store, device) = (Arc::new(desktop::System(file)), desktop::device_name());
-            // Android's own key store comes with the phone app.
-            #[cfg(mobile)]
+            #[cfg(target_os = "android")]
+            let (store, device) = (
+                Arc::new(android::System {
+                    file,
+                    android: app
+                        .state::<tauri_plugin_halos_android::Android>()
+                        .inner()
+                        .clone(),
+                }),
+                android::device_name(),
+            );
+            #[cfg(target_os = "ios")]
             let (store, device) = (Arc::new(file), String::from("A phone"));
             app.manage(commands::App::new(store, device));
             Ok(())
@@ -97,6 +111,19 @@ mod tests {
         assert_eq!(capability.get("remote"), None);
     }
 
+    /// A phone's page may also ask for the camera to read a pairing code, and nothing more.
+    #[test]
+    fn a_phone_adds_only_the_scanner() {
+        let capability = parse(include_str!("../capabilities/android.json"));
+        assert_eq!(capability["windows"], json!(["main"]));
+        assert_eq!(capability["platforms"], json!(["android"]));
+        assert_eq!(
+            capability["permissions"],
+            json!(["halos-android:allow-scan"])
+        );
+        assert_eq!(capability.get("remote"), None);
+    }
+
     /// The window's security settings, in full. A change to them is made here as well.
     #[test]
     fn the_page_is_locked_down() {
@@ -106,7 +133,7 @@ mod tests {
                 "csp": "default-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
                 "freezePrototype": true,
                 // Without this list, every file in capabilities/ would be switched on.
-                "capabilities": ["main"]
+                "capabilities": ["main", "android"]
             })
         );
     }

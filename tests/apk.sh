@@ -17,11 +17,12 @@ echo "$about"
 echo "$about" | grep -q "^package: name='io.github.n4berius.halos' .*versionName='$version'" ||
   fail "$apk: wrong name or version"
 echo "$about" | grep -qx "native-code: 'arm64-v8a'" || fail "$apk: not built for ARM phones"
-# A new permission is added here on purpose, with the feature that needs it. These three come from
-# Tauri's Android project. ACCESS_LOCAL_NETWORK is what Android 17 asks of an app that talks to a
-# machine on your network, as this one will. The last one is private to the app itself.
+# A new permission is added here on purpose, with the feature that needs it. ACCESS_LOCAL_NETWORK
+# is what Android 17 asks of an app that talks to a machine on your network, CAMERA is for reading
+# the pairing code, and the last one is private to the app itself.
 wants=$(echo "$about" | sed -n "s/^uses-permission: name='\(.*\)'.*/\1/p" | LC_ALL=C sort)
 expected='android.permission.ACCESS_LOCAL_NETWORK
+android.permission.CAMERA
 android.permission.INTERNET
 io.github.n4berius.halos.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
 [ "$wants" = "$expected" ] || fail "$apk: unexpected permissions: $wants"
