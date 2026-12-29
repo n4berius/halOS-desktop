@@ -1,6 +1,6 @@
 # Notes for coding agents
 
-halOS Desktop is the app for [halOS](https://github.com/n4berius/halOS), built with Tauri 2: a Rust program that shows a Preact page. This repository is public. It has no features yet; they start after halOS 0.2.0.
+halOS Desktop is the app for [halOS](https://github.com/n4berius/halOS), built with Tauri 2: a Rust program that shows a Preact page. This repository is public. It pairs with a halOS server and chats; the other end of that is `crates/halosd/src/apps.rs` in halOS, and both change together.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before you commit: commit messages, checks, versions.
 

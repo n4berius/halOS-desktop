@@ -1,0 +1,57 @@
+// What the window asks the app, which asks halOS. See src-tauri/src/commands.rs.
+import { Channel, invoke } from '@tauri-apps/api/core'
+
+export interface Where { hostname: string; address: string }
+export interface Status {
+  user: { name: string; role: 'admin' | 'user' }
+  version: string
+  hostname: string
+  /** The model's name. None: no model was chosen. */
+  model: string | null
+  running: boolean
+}
+export interface SavedChat { id: string; title: string; updated: number }
+/** A message as halOS keeps it, the same as its web page writes. */
+export interface Message {
+  role: 'user' | 'assistant'
+  text: string
+  thinking: string
+  images?: string[]
+  files?: { parts: ({ text: string } | { image: string })[] }[]
+  error?: string
+  stopped?: boolean
+  cut?: boolean
+}
+export interface Problem { message: string; unpaired: boolean }
+/** A line of the reply, or its end with what went wrong. */
+export type Piece = { line: string } | { end: string | null }
+
+/** Set by the app: what to do when halOS doesn't know this app any more. */
+export const on = { unpaired: () => {} }
+
+async function ask<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args)
+  } catch (e) {
+    const problem = e as Problem
+    if (problem.unpaired) on.unpaired()
+    throw new Error(problem.message ?? String(e))
+  }
+}
+
+export const api = {
+  paired: () => ask<Where | null>('paired'),
+  pair: (address: string, code: string) => ask<void>('pair', { address, code }),
+  unpair: () => ask<void>('unpair'),
+  status: () => ask<Status>('status'),
+  chats: () => ask<SavedChat[]>('chats'),
+  chat: (id: string) => ask<{ messages: Message[] }>('chat', { id }),
+  save: (id: string, title: string, messages: Message[], owner: string) => ask<void>('save_chat', { id, title, messages, owner }),
+  remove: (id: string) => ask<void>('delete_chat', { id }),
+  send: (number: number, messages: unknown[], line: (p: Piece) => void) => {
+    const to = new Channel<Piece>()
+    to.onmessage = line
+    return ask<void>('send', { number, messages, to })
+  },
+  stop: (number: number) => ask<void>('stop', { number }),
+}

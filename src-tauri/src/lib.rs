@@ -2,13 +2,43 @@
 //! What only a desktop can do goes in a module of its own behind `#[cfg(desktop)]`, so that an
 //! Android build stays possible.
 
-use tauri::{Url, Wry, plugin::TauriPlugin};
+mod commands;
+#[cfg(desktop)]
+mod desktop;
+mod keys;
+mod server;
+
+use std::sync::Arc;
+
+use tauri::{Manager, Url, Wry, plugin::TauriPlugin};
 
 /// Opens the window and runs until it is closed.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(own_pages_only())
+        .setup(|app| {
+            let file = keys::File(app.path().app_data_dir()?.join("server.json"));
+            #[cfg(desktop)]
+            let (store, device) = (Arc::new(desktop::System(file)), desktop::device_name());
+            // Android's own key store comes with the phone app.
+            #[cfg(mobile)]
+            let (store, device) = (Arc::new(file), String::from("A phone"));
+            app.manage(commands::App::new(store, device));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::paired,
+            commands::pair,
+            commands::unpair,
+            commands::status,
+            commands::chats,
+            commands::chat,
+            commands::save_chat,
+            commands::delete_chat,
+            commands::send,
+            commands::stop,
+        ])
         .run(tauri::generate_context!())
         .expect("halOS Desktop could not start");
 }
@@ -43,13 +73,27 @@ mod tests {
         parse(include_str!("../tauri.conf.json"))
     }
 
-    /// The page may ask the app for nothing. A permission is added on purpose, together with the
-    /// feature that needs it, and this test then names it.
+    /// The page may ask the app only for these. A permission is added on purpose, together with
+    /// the feature that needs it, and this test then names it.
     #[test]
-    fn the_window_has_no_permissions() {
+    fn the_window_has_only_these_permissions() {
         let capability = parse(include_str!("../capabilities/main.json"));
         assert_eq!(capability["windows"], json!(["main"]));
-        assert_eq!(capability["permissions"], json!([]));
+        assert_eq!(
+            capability["permissions"],
+            json!([
+                "allow-paired",
+                "allow-pair",
+                "allow-unpair",
+                "allow-status",
+                "allow-chats",
+                "allow-chat",
+                "allow-save-chat",
+                "allow-delete-chat",
+                "allow-send",
+                "allow-stop"
+            ])
+        );
         assert_eq!(capability.get("remote"), None);
     }
 
@@ -59,7 +103,7 @@ mod tests {
         assert_eq!(
             config()["app"]["security"],
             json!({
-                "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                "csp": "default-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
                 "freezePrototype": true,
                 // Without this list, every file in capabilities/ would be switched on.
                 "capabilities": ["main"]

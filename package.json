@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@fontsource/hanken-grotesk": "^5.3.1",
+    "@tauri-apps/api": "~2.13",
     "preact": "^11.3.0"
   },
   "devDependencies": {

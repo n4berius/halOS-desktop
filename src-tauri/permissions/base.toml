@@ -1,5 +1,52 @@
-# Makes every command of the app's own need a permission. Without a file in this folder, the page
-# could call any command that the app defines.
+# Every command of the app's own needs a permission. Without a file in this folder, the page could
+# call any command that the app defines. Each of these allows one.
+
 [[permission]]
-identifier = "nothing"
-description = "Allows nothing."
+identifier = "allow-paired"
+description = "Allows paired."
+commands.allow = ["paired"]
+
+[[permission]]
+identifier = "allow-pair"
+description = "Allows pair."
+commands.allow = ["pair"]
+
+[[permission]]
+identifier = "allow-unpair"
+description = "Allows unpair."
+commands.allow = ["unpair"]
+
+[[permission]]
+identifier = "allow-status"
+description = "Allows status."
+commands.allow = ["status"]
+
+[[permission]]
+identifier = "allow-chats"
+description = "Allows chats."
+commands.allow = ["chats"]
+
+[[permission]]
+identifier = "allow-chat"
+description = "Allows chat."
+commands.allow = ["chat"]
+
+[[permission]]
+identifier = "allow-save-chat"
+description = "Allows save_chat."
+commands.allow = ["save_chat"]
+
+[[permission]]
+identifier = "allow-delete-chat"
+description = "Allows delete_chat."
+commands.allow = ["delete_chat"]
+
+[[permission]]
+identifier = "allow-send"
+description = "Allows send."
+commands.allow = ["send"]
+
+[[permission]]
+identifier = "allow-stop"
+description = "Allows stop."
+commands.allow = ["stop"]
