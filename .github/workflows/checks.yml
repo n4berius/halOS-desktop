@@ -39,7 +39,7 @@ jobs:
       # Without the packages' own install scripts: none is needed to build the app.
       - run: node --version && npm ci --ignore-scripts --no-audit --no-fund
       - name: The page
-        run: npm run build
+        run: npm run build && node --test tests/pair.mjs
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace

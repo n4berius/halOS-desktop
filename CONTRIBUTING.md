@@ -75,6 +75,8 @@ The last three need a few more things: `sudo apt-get install shellcheck rpm xvfb
 
 `tests/window.mjs` opens the app and looks at it at its normal size, at the width of a phone, and in the dark look, and checks that the window can't be sent to a web page. The pictures are kept in `test-output/`. When you add a screen, add it there.
 
+`tests/android.mjs` does the same on an Android emulator, and also opens the scanner and starts the app again. The **Android emulator** workflow runs it on pull requests that change the app. It is extra: **All checks passed** doesn't wait for it.
+
 The workflow also asks `cargo audit` and `npm audit` whether a package has a known problem, and does so once a week as well.
 
 ## Versions

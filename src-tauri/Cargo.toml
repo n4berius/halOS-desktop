@@ -25,6 +25,9 @@ sha2 = "0.11"
 # The same version as halOS has: both ends must speak the same.
 spake2 = { version = "=0.5.0-pre.0", features = ["getrandom"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-halos-android = { path = "../plugins/android" }
+
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 gethostname = "1"
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service"] }

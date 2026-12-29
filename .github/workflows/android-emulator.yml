@@ -1,0 +1,98 @@
+name: Android emulator
+# The app on an emulator against halOS on stand-ins. Not part of "All checks passed": an emulator can
+# fail for reasons of its own.
+on:
+  pull_request:
+    paths: [".github/workflows/android-emulator.yml", "tests/android.mjs", "plugins/**", "src-tauri/**", "src/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  emulator:
+    name: Pair on an emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: n4berius/halOS
+          path: halos
+          persist-credentials: false
+      - name: Rust
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal -t x86_64-linux-android
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build the APK for the emulator
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME" JAVA_HOME="$JAVA_HOME_17_X64"
+          npm run tauri -- android init --ci
+          npm run tauri -- android build --debug --apk --target x86_64 -- --locked
+      - name: Build halOS
+        working-directory: halos
+        run: cargo build -p halosd
+      - name: Start an emulator (Android 16)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          # Android 17's emulator image kept restarting its own system (December 2026). It is the first
+          # that asks before an app reaches the local network, so try that again with a later image.
+          image="system-images;android-36;google_apis;x86_64"
+          # A download from Google now and then arrives broken.
+          for try in 1 2 3; do
+            yes | "$sdk/sdkmanager" "$image" emulator platform-tools > /dev/null && break
+          done
+          # Said out loud, or avdmanager and the emulator look for it in two places.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sdk/avdmanager" create avd -n phone -k "$image" -d pixel_6
+          # A debug APK is large, and the phone's usual storage is small.
+          echo 'disk.dataPartition.size=8G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+          "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -cores 4 -gpu swangle_indirect -camera-back emulated > emulator.log 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          if ! timeout 600 sh -c 'until [ "$($ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 5; done'; then
+            cat emulator.log; df -h; "$ANDROID_HOME/platform-tools/adb" devices; exit 1
+          fi
+          sleep 30
+        timeout-minutes: 15
+      - name: Try the app
+        run: |
+          (cd halos && HALOSD_BIN="$PWD/target/debug/halosd" HALOS_LISTEN_APPS=127.0.0.1:8739 dev/run.sh > ../halos.log 2>&1 &)
+          timeout 120 sh -c 'until curl -sf -o /dev/null http://127.0.0.1:8080/api/session; do sleep 2; done'
+          # Android's own parts may still be starting, or starting again.
+          timeout 120 sh -c 'until adb shell pm path android >/dev/null 2>&1; do sleep 5; done'
+          apk="$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk')"
+          for try in 1 2 3 4 5; do
+            adb install "$apk" && break
+            sleep 45
+          done
+          node tests/android.mjs
+        timeout-minutes: 10
+      - name: What went wrong
+        if: failure()
+        run: |
+          tail -n 40 halos.log emulator.log || true
+          timeout 30 adb logcat -d | grep -iE 'halos|tauri|AndroidRuntime|chromium' | tail -n 80 || true
+        timeout-minutes: 2
+      # For those who can read the log but can't download the artifact below.
+      - name: The pictures, in the log
+        if: always()
+        run: |
+          for p in test-output/*.png; do
+            [ -f "$p" ] || continue
+            echo "PICTURE $(basename "$p" .png) $(base64 -w0 "$p")"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: phone-pictures
+          path: test-output/*.png
+          if-no-files-found: ignore
+          retention-days: 7

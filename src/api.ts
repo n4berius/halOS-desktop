@@ -43,6 +43,8 @@ export const api = {
   paired: () => ask<Where | null>('paired'),
   pair: (address: string, code: string) => ask<void>('pair', { address, code }),
   unpair: () => ask<void>('unpair'),
+  /** Only on a phone. No text: the person went back. */
+  scan: () => invoke<{ text?: string }>('plugin:halos-android|scan'),
   status: () => ask<Status>('status'),
   chats: () => ask<SavedChat[]>('chats'),
   chat: (id: string) => ask<{ messages: Message[] }>('chat', { id }),
