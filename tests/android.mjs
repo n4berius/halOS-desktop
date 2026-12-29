@@ -55,7 +55,8 @@ async function tap(words) {
 
 /** Starts the app and gives a way to run script in its page. */
 async function start() {
-  shell('am', 'start', '-W', '-n', `${APP}/.MainActivity`)
+  // A new emulator's own parts now and then stop and start again.
+  await eventually('Android to start the app', () => shell('am', 'start', '-W', '-n', `${APP}/.MainActivity`), 90)
   const pid = await eventually('the app to run', () => shell('pidof', APP).trim())
   adb('forward', 'tcp:9222', `localabstract:webview_devtools_remote_${pid}`)
   const page = await eventually('the page', async () => (await (await fetch('http://127.0.0.1:9222/json')).json()).find((p) => p.type === 'page'))
@@ -134,7 +135,7 @@ shell('input', 'keyevent', 'KEYCODE_BACK')
 shell('am', 'force-stop', APP)
 run = await start()
 await says(run, 'Signed in as')
-const kept = shell('run-as', APP, 'sh', '-c', 'cat /data/data/' + APP + '/server.json /data/data/' + APP + '/files/server.json 2>/dev/null || true')
+const kept = shell('run-as', APP, 'find', '.', '-name', 'server.json', '-exec', 'cat', '{}', '+')
 assert.ok(kept.length > 40, 'the saved sign-in was not found')
 assert.ok(!kept.includes('token') && !kept.includes('10.0.2.2'), 'the saved sign-in is readable')
 picture('5-again')

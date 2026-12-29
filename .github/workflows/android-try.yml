@@ -84,13 +84,12 @@ jobs:
           tail -n 40 halos.log emulator.log || true
           timeout 30 adb logcat -d | grep -iE 'halos|tauri|AndroidRuntime|chromium' | tail -n 80 || true
         timeout-minutes: 2
-      - name: The pictures, small, in the log
+      - name: The pictures, in the log
         if: always()
         run: |
           for p in test-output/*.png; do
             [ -f "$p" ] || continue
-            convert "$p" -resize 360 -strip -quality 70 small.jpg
-            echo "PICTURE $(basename "$p" .png) $(base64 -w0 small.jpg)"
+            echo "PICTURE $(basename "$p" .png) $(base64 -w0 "$p")"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
