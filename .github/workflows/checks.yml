@@ -1,9 +1,9 @@
 name: Checks
 # Checks every change before it reaches main, and main itself: the page, the Rust code, the Linux
-# packages, the window they open and the Android APK. Once a week it also asks whether a package that the app is
+# packages and the Flatpak, the window they open and the Android APK. Once a week it also asks whether a package that the app is
 # built from has a known problem.
 # It gets no secrets and may only read the repository, so it is safe for pull requests from anyone.
-# It builds the .deb, .rpm and .apk but keeps and publishes none of them.
+# It builds the .deb, .rpm, Flatpak and .apk but keeps and publishes none of them.
 on:
   pull_request:
   push:
@@ -49,6 +49,12 @@ jobs:
         run: |
           shellcheck tests/packages.sh
           tests/packages.sh
+      # In the image that Flathub's own GitHub action uses: it has the GNOME runtime and SDK.
+      - name: Build the Flatpak from the .deb
+        run: |
+          shellcheck packaging/flatpak/build.sh
+          docker run --rm --privileged -v "$PWD:/src" ghcr.io/flathub-infra/flatpak-github-actions@sha256:d1aba0d45e41a49284af12dd09ffa98ca7d884a09ffee90cb7a5ff9cfb12b0d2 \
+            /src/packaging/flatpak/build.sh "$(cd target/release/bundle/deb && echo /src/target/release/bundle/deb/*.deb)" /src/target/release/halos-desktop.flatpak
       - name: Open the window and look at it
         run: |
           cargo install tauri-driver --locked --version 2.2.0

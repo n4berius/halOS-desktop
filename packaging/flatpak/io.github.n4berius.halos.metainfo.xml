@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.n4berius.halos</id>
+  <name>halOS Desktop</name>
+  <summary>Chat with the models on your halOS server</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="io.github.n4berius">
+    <name>halOS</name>
+  </developer>
+  <description>
+    <p>The app for halOS, the operating system that turns a Strix Halo machine into an LLM server. Pair it with your server and chat with its models.</p>
+  </description>
+  <url type="homepage">https://github.com/n4berius/halOS-desktop</url>
+  <launchable type="desktop-id">io.github.n4berius.halos.desktop</launchable>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.0.1" date="2026-12-29" />
+  </releases>
+</component>

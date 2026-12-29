@@ -17,7 +17,7 @@ The token that keeps you signed in goes into your system's key store. Where ther
 
 ## Platforms
 
-All of these are planned. Only the first and the last are built today, and only to check that they build.
+All of these are planned. Today only the checks of each change build the `.deb`, `.rpm`, Flatpak and `.apk` for x86-64 Linux and ARM phones.
 
 | System | Planned |
 |---|---|
@@ -28,7 +28,18 @@ All of these are planned. Only the first and the last are built today, and only 
 | macOS | |
 | Android | An APK that you install yourself, not from Google Play |
 
-The checks of each change build the `.deb`, `.rpm` and `.apk`, and open the program on a virtual screen. Nobody has installed them on a real computer or phone yet, and none are published.
+The checks of each change build the `.deb`, `.rpm`, Flatpak and `.apk`, and open the program on a virtual screen. Nobody has installed them on a real computer or phone yet, and none are published.
+
+## Install the Flatpak
+
+For Fedora Silverblue and other Linux systems with Flatpak. With the file you got:
+
+```
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user ./halos-desktop-0.0.1-x86_64.flatpak
+```
+
+The first line lets Flatpak fetch what the app runs on. The app is then in your list of apps as **halOS Desktop**. It doesn't update itself.
 
 ## Build it yourself
 
