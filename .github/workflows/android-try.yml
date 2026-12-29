@@ -11,7 +11,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   emulator:
-    name: Pair on an emulator
+    name: Pair on an emulator (Android ${{ matrix.api }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # 37.0 is the first that asks before an app reaches the local network.
+        api: ["36", "37.0"]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -41,8 +46,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          # 37.0 is the first that asks before an app reaches the local network.
-          image="system-images;android-37.0;google_apis;x86_64"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
           echo "$image"
           # A download from Google now and then arrives broken.
           for try in 1 2 3; do
@@ -54,7 +58,7 @@ jobs:
           echo no | "$sdk/avdmanager" create avd -n phone -k "$image" -d pixel_6
           # A debug APK is large, and the phone's usual storage is small.
           echo 'disk.dataPartition.size=8G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
-          "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated > emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -cores 4 -gpu swangle_indirect -camera-back emulated > emulator.log 2>&1 &
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           if ! timeout 600 sh -c 'until [ "$($ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 5; done'; then
             cat emulator.log; df -h; "$ANDROID_HOME/platform-tools/adb" devices; exit 1
@@ -65,6 +69,8 @@ jobs:
         run: |
           (cd halos && HALOSD_BIN="$PWD/target/debug/halosd" HALOS_LISTEN_APPS=127.0.0.1:8739 dev/run.sh > ../halos.log 2>&1 &)
           timeout 120 sh -c 'until curl -sf -o /dev/null http://127.0.0.1:8080/api/session; do sleep 2; done'
+          # Android's own parts may still be starting, or starting again.
+          timeout 120 sh -c 'until adb shell pm path android >/dev/null 2>&1; do sleep 5; done'
           adb install "$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk')"
           node tests/android.mjs
         timeout-minutes: 10
@@ -77,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: phone-pictures
+          name: phone-pictures-${{ matrix.api }}
           path: test-output/*.png
           if-no-files-found: ignore
           retention-days: 7
