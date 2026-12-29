@@ -2,7 +2,7 @@
 
 halOS Desktop is the app for [halOS](https://github.com/n4berius/halOS), built with Tauri 2: a Rust program that shows a Preact page. This repository is public. It pairs with a halOS server and chats; the other end of that is `crates/halosd/src/apps.rs` in halOS, and both change together.
 
-Keep it simple: the app is a starter harness for local AI. Give each feature its plainest form, and leave the rest to the web page.
+The app is a starter harness for local AI: give each feature its plainest form, but everything halOS's web page can do should work from the app, with notifications.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before you commit: commit messages, checks, versions.
 
