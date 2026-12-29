@@ -4,11 +4,16 @@
 The app for [halOS](https://github.com/n4berius/halOS), the operating system that turns an AMD Strix Halo machine into an LLM server.
 
 > [!WARNING]
-> **There is nothing to use yet.** The app opens a window with no features, and there are no downloads. Work on its features starts after halOS 0.2.0 is out.
+> **Early days.** There are no downloads yet, and the halOS it needs isn't released yet.
 
-## What it is meant to be
+## What it does
 
-An app for your own computer or phone that connects to the halOS machine on your network. You would chat with its models there, and on a computer let an agent work with your files. None of this is built yet.
+- **Pairs with your halOS** by a one-time code from its web page: **Connect an app**, **halOS app**, **Pair an app**. The connection is encrypted, without setting up HTTPS.
+- **Chats** with the model that runs there. Your chats are kept on halOS, so they are the same as on its web page.
+
+Still to come: changing the model and engine from the app (for admins), attaching files, and on a computer an agent that works with your files.
+
+The token that keeps you signed in goes into your system's key store. Where there is none, as on some small Linux desktops, it goes into a file that only your user can read.
 
 ## Platforms
 

@@ -1,15 +1,21 @@
-/** The halOS mark: an "h" with a tilted halo. */
-const Logo = () => (
-  <svg width="48" height="48" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-    <path d="M17 9v46M17 42a12.5 12.5 0 0 1 25 0v13" stroke="currentColor" stroke-width="9" stroke-linecap="round" />
-    <ellipse cx="42" cy="13" rx="15" ry="5.5" transform="rotate(-8 42 13)" stroke="var(--halo)" stroke-width="5.5" />
-  </svg>
-)
+import { useEffect, useState } from 'preact/hooks'
+import { api, on, type Where } from './api'
+import { Chat } from './screens/chat'
+import { Connect } from './screens/connect'
 
-export const App = () => (
-  <main class="empty">
-    <Logo />
-    <h1>halOS Desktop</h1>
-    <p class="mut">There is nothing to do here yet. This early version only opens a window.</p>
-  </main>
-)
+export function App() {
+  // undefined: not read yet. null: not paired.
+  const [server, setServer] = useState<Where | null | undefined>(undefined)
+  const [note, setNote] = useState('')
+  const read = () => api.paired().then(setServer, (e: Error) => { setNote(e.message); setServer(null) })
+  useEffect(() => {
+    on.unpaired = () => {
+      setNote('This app isn’t paired with halOS any more. Pair it again.')
+      void api.unpair().finally(() => setServer(null))
+    }
+    void read()
+  }, [])
+  if (server === undefined) return null
+  if (!server) return <Connect note={note} done={() => { setNote(''); void read() }} />
+  return <Chat key={server.address} server={server} signOut={async () => { await api.unpair().catch((e: Error) => setNote(e.message)); setNote(''); setServer(null) }} />
+}

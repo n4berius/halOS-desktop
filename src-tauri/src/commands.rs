@@ -1,0 +1,231 @@
+//! What the window may ask the app. Each command has a permission in permissions/, and the window
+//! gets only those in capabilities/main.json. The window never sees the token.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use reqwest::Method;
+use serde::Serialize;
+use serde_json::{Value, json};
+use tauri::State;
+use tauri::async_runtime::{JoinHandle, spawn, spawn_blocking};
+use tauri::ipc::Channel;
+
+use crate::keys::KeyStore;
+use crate::server::{self, Failed, Paired, Server};
+
+pub struct App {
+    store: std::sync::Arc<dyn KeyStore>,
+    device: String,
+    /// The server in use, once it was read from the store.
+    server: Mutex<Option<Server>>,
+    /// Replies that are being written, by the window's number for them.
+    replies: Mutex<HashMap<u32, JoinHandle<()>>>,
+}
+
+impl App {
+    pub fn new(store: std::sync::Arc<dyn KeyStore>, device: String) -> App {
+        App {
+            store,
+            device,
+            server: Default::default(),
+            replies: Default::default(),
+        }
+    }
+
+    fn set(&self, server: Option<Server>) {
+        *self.server.lock().unwrap_or_else(|e| e.into_inner()) = server;
+    }
+
+    async fn server(&self) -> Result<Option<Server>, Problem> {
+        let known = self
+            .server
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if known.is_some() {
+            return Ok(known);
+        }
+        let store = self.store.clone();
+        let kept = blocking(move || store.load()).await?;
+        let paired: Option<Paired> = kept.and_then(|t| serde_json::from_str(&t).ok());
+        let server = paired.map(Server::new).transpose()?;
+        self.set(server.clone());
+        Ok(server)
+    }
+
+    async fn paired(&self) -> Result<Server, Problem> {
+        self.server().await?.ok_or_else(|| Problem {
+            message: "Pair the app with halOS first.".into(),
+            unpaired: true,
+        })
+    }
+
+    async fn forget(&self) -> Result<(), Problem> {
+        self.set(None);
+        let store = self.store.clone();
+        blocking(move || store.clear()).await
+    }
+}
+
+/// What the window is told when something failed.
+#[derive(Debug, Serialize)]
+pub struct Problem {
+    message: String,
+    unpaired: bool,
+}
+
+impl From<Failed> for Problem {
+    fn from(f: Failed) -> Problem {
+        Problem {
+            message: f.message,
+            unpaired: f.unpaired,
+        }
+    }
+}
+
+/// A key store may wait for the person to unlock it.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, Problem> {
+    let done = spawn_blocking(work).await;
+    done.map_err(|e| e.to_string())
+        .and_then(|r| r)
+        .map_err(|e| Failed::new(format!("The app can't get at its saved sign-in: {e}")).into())
+}
+
+#[derive(Serialize)]
+pub struct Where {
+    hostname: String,
+    address: String,
+}
+
+/// The server the app is paired with, without asking it anything.
+#[tauri::command]
+pub async fn paired(app: State<'_, App>) -> Result<Option<Where>, Problem> {
+    Ok(app.server().await?.map(|s| Where {
+        hostname: s.paired.hostname.clone(),
+        address: s.paired.address.clone(),
+    }))
+}
+
+#[tauri::command]
+pub async fn pair(app: State<'_, App>, address: String, code: String) -> Result<(), Problem> {
+    let paired = server::pair(&address, &code, &app.device).await?;
+    let text = serde_json::to_string(&paired).map_err(|e| Failed::new(e.to_string()))?;
+    let server = Server::new(paired)?;
+    let store = app.store.clone();
+    blocking(move || store.save(&text)).await?;
+    app.set(Some(server));
+    Ok(())
+}
+
+/// Signs the app out: halOS forgets it, and it forgets halOS. Also when halOS can't be reached.
+#[tauri::command]
+pub async fn unpair(app: State<'_, App>) -> Result<(), Problem> {
+    if let Ok(Some(server)) = app.server().await {
+        let _ = server.ask(Method::DELETE, "/app/self", None).await;
+    }
+    app.forget().await
+}
+
+/// Who is signed in, the model, and whether it runs.
+#[tauri::command]
+pub async fn status(app: State<'_, App>) -> Result<Value, Problem> {
+    let server = app.paired().await?;
+    let mut me = server.ask(Method::GET, "/app/me", None).await?;
+    me["running"] = json!(server.ask(Method::GET, "/v1/models", None).await.is_ok());
+    Ok(me)
+}
+
+/// An id of a chat goes into an address, so only what halOS makes gets through.
+fn chat_path(id: &str) -> Result<String, Problem> {
+    if id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        Ok(format!("/api/chats/{id}"))
+    } else {
+        Err(Failed::new("There is no such chat.").into())
+    }
+}
+
+#[tauri::command]
+pub async fn chats(app: State<'_, App>) -> Result<Value, Problem> {
+    let server = app.paired().await?;
+    Ok(server.ask(Method::GET, "/api/chats", None).await?)
+}
+
+#[tauri::command]
+pub async fn chat(app: State<'_, App>, id: String) -> Result<Value, Problem> {
+    let (server, path) = (app.paired().await?, chat_path(&id)?);
+    Ok(server.ask(Method::GET, &path, None).await?)
+}
+
+#[tauri::command]
+pub async fn save_chat(
+    app: State<'_, App>,
+    id: String,
+    title: String,
+    messages: Vec<Value>,
+    owner: String,
+) -> Result<(), Problem> {
+    let (server, path) = (app.paired().await?, chat_path(&id)?);
+    let body = json!({ "title": title, "messages": messages, "owner": owner });
+    server.ask(Method::PUT, &path, Some(&body)).await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_chat(app: State<'_, App>, id: String) -> Result<(), Problem> {
+    let (server, path) = (app.paired().await?, chat_path(&id)?);
+    server.ask(Method::DELETE, &path, None).await?;
+    Ok(())
+}
+
+/// A piece of a reply, as the window gets it.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Piece {
+    /// A line of the server's event stream.
+    Line(String),
+    /// The reply ended. With what went wrong, if something did.
+    End(Option<String>),
+}
+
+#[tauri::command]
+pub async fn send(
+    app: State<'_, App>,
+    number: u32,
+    messages: Vec<Value>,
+    to: Channel<Piece>,
+) -> Result<(), Problem> {
+    let server = app.paired().await?;
+    let task = spawn(async move {
+        // With switching on, a name that halOS doesn't know means the model that is loaded.
+        let body = json!({
+            "model": "halos",
+            "messages": messages,
+            "stream": true,
+            "stream_options": { "include_usage": true },
+        });
+        let done = server
+            .chat(&body, |line| {
+                let _ = to.send(Piece::Line(line.to_owned()));
+            })
+            .await;
+        let _ = to.send(Piece::End(done.err().map(|f| f.message)));
+    });
+    let mut replies = app.replies.lock().unwrap_or_else(|e| e.into_inner());
+    replies.retain(|_, t| !t.inner().is_finished());
+    if let Some(old) = replies.insert(number, task) {
+        old.abort();
+    }
+    Ok(())
+}
+
+/// Stops a reply. Closing the connection makes the engine stop writing.
+#[tauri::command]
+pub fn stop(app: State<'_, App>, number: u32) {
+    let mut replies = app.replies.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(task) = replies.remove(&number) {
+        task.abort();
+    }
+}

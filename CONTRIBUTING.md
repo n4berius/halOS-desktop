@@ -6,7 +6,7 @@ This repository is the app. The server it talks to is [halOS](https://github.com
 
 ## Pull requests
 
-1. The app's features start after halOS 0.2.0 is out. Open an issue before anything bigger than a fix, so that nobody builds what won't be taken.
+1. Open an issue before anything bigger than a fix, so that nobody builds what won't be taken.
 2. Fork the repository, make a branch, and open a pull request against `main`.
 3. The **Checks** workflow runs for it. It needs no key or secret. The maintainer may have to press a button before it runs for your first pull request.
 4. The maintainer decides what is merged.
@@ -67,6 +67,8 @@ xvfb-run -a node tests/window.mjs
 The **Checks** workflow also builds the APK above and looks into it with `tests/apk.sh`.
 
 The last three need a few more things: `sudo apt-get install shellcheck rpm xvfb xauth webkit2gtk-driver` and `cargo install tauri-driver --locked --version 2.2.0`.
+
+`tests/halos.mjs` pairs the app with a real halOS and chats with it, on stand-ins or a machine. Checks has no halOS, so run it when you change the connection; its top says how.
 
 `tests/window.mjs` opens the app and looks at it at its normal size, at the width of a phone, and in the dark look, and checks that the window can't be sent to a web page. The pictures are kept in `test-output/`. When you add a screen, add it there.
 
