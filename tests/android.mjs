@@ -101,6 +101,8 @@ await api('/setup', { password: 'a password for the test' })
 const { code } = await api('/apps/code', {})
 
 let run = await start()
+// The first frames take a while on an emulator.
+await sleep(3000)
 await picture('1-connect')
 assert.equal(await run('return document.documentElement.scrollWidth <= innerWidth'), true, 'scrolls sideways')
 
@@ -126,7 +128,7 @@ const box = () => run("return Math.round(document.querySelector('textarea').getB
 await run("document.querySelector('textarea').focus()")
 const middle = await run("const r = document.querySelector('textarea').getBoundingClientRect(); return [(r.left + r.width / 2) * devicePixelRatio, (r.top + r.height / 2) * devicePixelRatio]")
 shell('input', 'tap', String(Math.round(middle[0])), String(Math.round(middle[1] + 60)))
-await sleep(2000)
+await sleep(5000)
 picture('4-keyboard')
 console.log('The message box ends at', await box())
 shell('input', 'keyevent', 'KEYCODE_BACK')

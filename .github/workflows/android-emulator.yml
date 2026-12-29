@@ -1,22 +1,18 @@
-name: Android try
-# The app on an emulator against halOS on stand-ins.
+name: Android emulator
+# The app on an emulator against halOS on stand-ins. Not part of "All checks passed": an emulator can
+# fail for reasons of its own.
 on:
   pull_request:
-    paths: [".github/workflows/android-try.yml", "tests/android.mjs", "plugins/**", "src-tauri/**", "src/**"]
+    paths: [".github/workflows/android-emulator.yml", "tests/android.mjs", "plugins/**", "src-tauri/**", "src/**"]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: android-try-${{ github.ref }}
+  group: android-emulator-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   emulator:
-    name: Pair on an emulator (Android ${{ matrix.api }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # 37.0 is the first that asks before an app reaches the local network.
-        api: ["36", "37.0"]
+    name: Pair on an emulator
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -41,13 +37,14 @@ jobs:
       - name: Build halOS
         working-directory: halos
         run: cargo build -p halosd
-      - name: Start an emulator with the newest Android
+      - name: Start an emulator (Android 16)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
-          echo "$image"
+          # Android 17's emulator image kept restarting its own system (December 2026). It is the first
+          # that asks before an app reaches the local network, so try that again with a later image.
+          image="system-images;android-36;google_apis;x86_64"
           # A download from Google now and then arrives broken.
           for try in 1 2 3; do
             yes | "$sdk/sdkmanager" "$image" emulator platform-tools > /dev/null && break
@@ -84,6 +81,7 @@ jobs:
           tail -n 40 halos.log emulator.log || true
           timeout 30 adb logcat -d | grep -iE 'halos|tauri|AndroidRuntime|chromium' | tail -n 80 || true
         timeout-minutes: 2
+      # For those who can read the log but can't download the artifact below.
       - name: The pictures, in the log
         if: always()
         run: |
@@ -94,7 +92,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: phone-pictures-${{ matrix.api }}
+          name: phone-pictures
           path: test-output/*.png
           if-no-files-found: ignore
           retention-days: 7
