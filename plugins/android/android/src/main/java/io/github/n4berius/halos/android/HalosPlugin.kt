@@ -3,9 +3,6 @@ package io.github.n4berius.halos.android
 import android.app.Activity
 import android.content.Intent
 import android.os.Build
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import android.view.View
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
@@ -23,12 +20,6 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import com.journeyapps.barcodescanner.ScanIntentResult
 import com.journeyapps.barcodescanner.ScanOptions
-import java.security.KeyStore
-import javax.crypto.AEADBadTagException
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 @InvokeArg
 class PageArgs {
@@ -37,19 +28,26 @@ class PageArgs {
 }
 
 @InvokeArg
+class WatchArgs {
+    lateinit var file: String
+    var on: Boolean = false
+}
+
+@InvokeArg
 class TextArgs {
     lateinit var text: String
 }
 
-private const val KEY = "halos-server"
-private const val CIPHER = "AES/GCM/NoPadding"
-private const val IV = 12
 private const val LOCAL_NETWORK = "localNetwork"
+private const val NOTIFICATIONS = "notifications"
 /** Android 17, the first that asks before an app reaches the local network. */
 private const val ASKS_FOR_LOCAL_NETWORK = 37
 
 @TauriPlugin(
-    permissions = [Permission(strings = ["android.permission.ACCESS_LOCAL_NETWORK"], alias = LOCAL_NETWORK)]
+    permissions = [
+        Permission(strings = ["android.permission.ACCESS_LOCAL_NETWORK"], alias = LOCAL_NETWORK),
+        Permission(strings = ["android.permission.POST_NOTIFICATIONS"], alias = NOTIFICATIONS),
+    ]
 )
 class HalosPlugin(private val activity: Activity) : Plugin(activity) {
     /** Keeps the page clear of the status bar, the gesture bar and the keyboard. */
@@ -67,31 +65,12 @@ class HalosPlugin(private val activity: Activity) : Plugin(activity) {
         ViewCompat.requestApplyInsets(content)
     }
 
-    private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-
-    private fun key(): SecretKey {
-        (keyStore().getKey(KEY, null) as SecretKey?)?.let { return it }
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        generator.init(
-            KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-        )
-        return generator.generateKey()
-    }
-
     private fun text(value: String?) = JSObject().apply { if (value != null) put("text", value) }
 
     @Command
     fun seal(invoke: Invoke) {
         try {
-            val plain = invoke.parseArgs(TextArgs::class.java).text
-            val cipher = Cipher.getInstance(CIPHER)
-            cipher.init(Cipher.ENCRYPT_MODE, key())
-            val sealed = cipher.iv + cipher.doFinal(plain.toByteArray())
-            invoke.resolve(text(Base64.encodeToString(sealed, Base64.NO_WRAP)))
+            invoke.resolve(text(Keys.seal(invoke.parseArgs(TextArgs::class.java).text)))
         } catch (e: Exception) {
             invoke.reject(e.message ?: e.toString())
         }
@@ -100,17 +79,34 @@ class HalosPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun open(invoke: Invoke) {
         try {
-            val sealed = Base64.decode(invoke.parseArgs(TextArgs::class.java).text, Base64.NO_WRAP)
-            // Without its key, or with another one, there is nothing to read: pair again.
-            if (!keyStore().containsAlias(KEY)) return invoke.resolve(text(null))
-            val cipher = Cipher.getInstance(CIPHER)
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, sealed, 0, IV))
-            invoke.resolve(text(String(cipher.doFinal(sealed, IV, sealed.size - IV))))
-        } catch (e: AEADBadTagException) {
-            invoke.resolve(text(null))
+            invoke.resolve(text(Keys.open(invoke.parseArgs(TextArgs::class.java).text)))
         } catch (e: Exception) {
             invoke.reject(e.message ?: e.toString())
         }
+    }
+
+    /** Looks at halOS's alerts from now on, or no more. */
+    @Command
+    fun watchAlerts(invoke: Invoke) {
+        val watch = invoke.parseArgs(WatchArgs::class.java)
+        if (!watch.on) {
+            AlertsWorker.stop(activity)
+            return invoke.resolve()
+        }
+        // Android 13 and newer ask the person before an app may show notifications.
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState(NOTIFICATIONS) != PermissionState.GRANTED) {
+            requestPermissionForAlias(NOTIFICATIONS, invoke, "notificationsAnswered")
+        } else {
+            AlertsWorker.watch(activity, watch.file)
+            invoke.resolve()
+        }
+    }
+
+    @PermissionCallback
+    fun notificationsAnswered(invoke: Invoke) {
+        // Also after a no: the person can allow it later in the phone's settings.
+        AlertsWorker.watch(activity, invoke.parseArgs(WatchArgs::class.java).file)
+        invoke.resolve()
     }
 
     @Command

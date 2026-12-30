@@ -31,6 +31,17 @@ impl KeyStore for System {
     }
 }
 
+/// Only an admin's app that may manage halOS gets its alerts.
+pub async fn watch_alerts(app: &AppHandle, on: bool) {
+    let Ok(dir) = app.path().app_data_dir() else {
+        return;
+    };
+    let file = dir.join("server.json").to_string_lossy().into_owned();
+    if let Err(e) = app.state::<Android>().watch_alerts(&file, on).await {
+        eprintln!("No notifications: {e}");
+    }
+}
+
 /// An error in words if the person said no.
 pub async fn local_network(app: &AppHandle) -> Result<(), String> {
     if app.state::<Android>().local_network().await? {

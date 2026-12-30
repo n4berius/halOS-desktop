@@ -23,6 +23,9 @@ pub struct App {
     server: Mutex<Option<Server>>,
     /// What "Manage halOS" goes through, once it was opened.
     way: tokio::sync::Mutex<Option<Way>>,
+    /// Whether the phone looks at halOS's alerts, once that was set.
+    #[cfg(target_os = "android")]
+    watching: tokio::sync::Mutex<Option<bool>>,
     /// Replies that are being written, by the window's number for them.
     replies: Mutex<HashMap<u32, JoinHandle<()>>>,
 }
@@ -34,6 +37,8 @@ impl App {
             device,
             server: Default::default(),
             way: Default::default(),
+            #[cfg(target_os = "android")]
+            watching: Default::default(),
             replies: Default::default(),
         }
     }
@@ -187,12 +192,32 @@ pub async fn manage(handle: AppHandle, app: State<'_, App>) -> Result<(), Proble
     view::show(&handle, &name, &address, port).map_err(|e| Failed::new(e).into())
 }
 
+/// On a phone, starts or stops the alerts, when that changed since the app was opened.
+async fn watch_alerts(_handle: &AppHandle, _app: &App, _on: bool) {
+    #[cfg(target_os = "android")]
+    {
+        let mut watching = _app.watching.lock().await;
+        if *watching != Some(_on) {
+            *watching = Some(_on);
+            // On its own: Android may ask the person first, and the answer to status can't wait.
+            let handle = _handle.clone();
+            spawn(async move { crate::android::watch_alerts(&handle, _on).await });
+        }
+    }
+}
+
 /// Who is signed in, the model, and whether it runs.
 #[tauri::command]
-pub async fn status(app: State<'_, App>) -> Result<Value, Problem> {
+pub async fn status(handle: AppHandle, app: State<'_, App>) -> Result<Value, Problem> {
     let server = app.paired().await?;
     let mut me = server.ask(Method::GET, "/app/me", None).await?;
     me["running"] = json!(server.ask(Method::GET, "/v1/models", None).await.is_ok());
+    watch_alerts(
+        &handle,
+        &app,
+        me["manage"] == true && me["user"]["role"] == "admin",
+    )
+    .await;
     Ok(me)
 }
 

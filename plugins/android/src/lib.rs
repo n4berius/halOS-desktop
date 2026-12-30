@@ -60,6 +60,19 @@ impl<R: Runtime> Android<R> {
             .map_err(|e| e.to_string())
     }
 
+    /// Has halOS's alerts shown as notifications, also while the app is closed, or no more.
+    /// `file` holds the sealed sign-in. Asks for the permission if it has to.
+    pub async fn watch_alerts(&self, file: &str, on: bool) -> Result<(), String> {
+        self.0
+            .run_mobile_plugin_async::<serde_json::Value>(
+                "watchAlerts",
+                json!({ "file": file, "on": on }),
+            )
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     /// Android 17 asks the person before an app may reach machines in their network. Shows that
     /// question if it has to, and says what the answer is.
     pub async fn local_network(&self) -> Result<bool, String> {

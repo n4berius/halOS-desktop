@@ -129,6 +129,8 @@ picture('3-chat')
 // halOS's own page, in a screen of its own. halOS before 0.2.9 has no switch for that.
 const apps = await (await fetch(`${HALOS}/api/apps`, { headers: { cookie } })).json()
 if (apps.some((app) => app.manage)) {
+  // An admin's app that manages halOS asks to show its alerts.
+  await tap(/^Allow$/i)
   await eventually('Manage halOS', () => run("return [...document.querySelectorAll('button')].some((b) => b.textContent === 'Manage halOS')"))
   await click(run, 'Manage halOS')
   await eventually('halOS’s page', () => /text="(Overview|Choose a model)"/.test(screen()))
@@ -136,6 +138,22 @@ if (apps.some((app) => app.manage)) {
   shell('input', 'keyevent', 'KEYCODE_BACK')
   await eventually('the chat again', () => !screen().includes('‹ Chat'))
 } else console.log('This halOS has no "Manage halOS": not tried.')
+
+// halOS's alerts become notifications. What was there at the first look counts as seen, so forget
+// that, start the app again, and they are new.
+const list = await (await fetch(`${HALOS}/api/apps`, { headers: { cookie } })).json()
+if (list.some((app) => app.manage)) {
+  const seen = 'shared_prefs/halos-alerts.xml'
+  await eventually('the first look at the alerts', () => shell('run-as', APP, 'cat', seen).includes('name="seen"'))
+  shell('run-as', APP, 'sed', '-i', '/name=.seen./d', seen) // no quotes: adb's shell would eat them
+  shell('am', 'force-stop', APP)
+  run = await start()
+  await eventually('a notification', () => /pkg=io\.github\.n4berius\.halos /.test(shell('dumpsys', 'notification', '--noredact')), 90)
+  shell('cmd', 'statusbar', 'expand-notifications')
+  await sleep(2000)
+  picture('6-notification')
+  shell('cmd', 'statusbar', 'collapse')
+}
 
 // The keyboard doesn't cover the message box.
 const box = () => run("return Math.round(document.querySelector('textarea').getBoundingClientRect().bottom) + ' of ' + innerHeight")
