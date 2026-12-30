@@ -2,7 +2,7 @@
 //! gets only those in capabilities/main.json. The window never sees the token.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use reqwest::Method;
 use serde::Serialize;
@@ -10,14 +10,15 @@ use serde_json::{Value, json};
 use tauri::async_runtime::{JoinHandle, spawn, spawn_blocking};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
+use tokio::sync::Notify;
 
 use crate::keys::KeyStore;
 use crate::manage::{self, Way};
-use crate::server::{self, Failed, Paired, Server};
+use crate::server::{self, Event, Failed, Name, Paired, Server};
 use crate::view;
 
 pub struct App {
-    store: std::sync::Arc<dyn KeyStore>,
+    store: Arc<dyn KeyStore>,
     device: String,
     /// The server in use, once it was read from the store.
     server: Mutex<Option<Server>>,
@@ -27,11 +28,11 @@ pub struct App {
     #[cfg(target_os = "android")]
     watching: tokio::sync::Mutex<Option<bool>>,
     /// Replies that are being written, by the window's number for them.
-    replies: Mutex<HashMap<u32, JoinHandle<()>>>,
+    replies: Mutex<HashMap<u32, Reply>>,
 }
 
 impl App {
-    pub fn new(store: std::sync::Arc<dyn KeyStore>, device: String) -> App {
+    pub fn new(store: Arc<dyn KeyStore>, device: String) -> App {
         App {
             store,
             device,
@@ -87,6 +88,14 @@ impl App {
         let store = self.store.clone();
         blocking(move || store.clear()).await
     }
+}
+
+struct Reply {
+    task: JoinHandle<()>,
+    /// halOS's name for it.
+    id: String,
+    /// Says that the app was away.
+    woken: Arc<Notify>,
 }
 
 /// What the window is told when something failed.
@@ -221,13 +230,18 @@ pub async fn status(handle: AppHandle, app: State<'_, App>) -> Result<Value, Pro
     Ok(me)
 }
 
-/// An id of a chat goes into an address, so only what halOS makes gets through.
-fn chat_path(id: &str) -> Result<String, Problem> {
+/// The ids of chats and replies go into addresses, so only what halOS makes gets through.
+fn an_id(id: &str) -> Result<(), Problem> {
     if id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
-        Ok(format!("/api/chats/{id}"))
+        Ok(())
     } else {
         Err(Failed::new("There is no such chat.").into())
     }
+}
+
+fn chat_path(id: &str) -> Result<String, Problem> {
+    an_id(id)?;
+    Ok(format!("/api/chats/{id}"))
 }
 
 #[tauri::command]
@@ -269,46 +283,95 @@ pub async fn delete_chat(app: State<'_, App>, id: String) -> Result<(), Problem>
 pub enum Piece {
     /// A line of the server's event stream.
     Line(String),
+    /// It comes again from its start.
+    Again(bool),
     /// The reply ended. With what went wrong, if something did.
     End(Option<String>),
 }
 
+/// Asks the model for a reply to `messages`, or without them takes up one that halOS went on
+/// writing. halOS keeps it by `id` while the app is away.
 #[tauri::command]
 pub async fn send(
     app: State<'_, App>,
     number: u32,
-    messages: Vec<Value>,
+    id: String,
+    chat: String,
+    messages: Option<Vec<Value>>,
     to: Channel<Piece>,
 ) -> Result<(), Problem> {
+    an_id(&id)?;
+    an_id(&chat)?;
     let server = app.paired().await?;
+    let woken = Arc::new(Notify::new());
+    let name = Name {
+        id: id.clone(),
+        chat,
+    };
+    let wake = woken.clone();
     let task = spawn(async move {
         // With switching on, a name that halOS doesn't know means the model that is loaded.
-        let body = json!({
-            "model": "halos",
-            "messages": messages,
-            "stream": true,
-            "stream_options": { "include_usage": true },
+        let body = messages.map(|messages| {
+            json!({
+                "model": "halos",
+                "messages": messages,
+                "stream": true,
+                "stream_options": { "include_usage": true },
+            })
         });
         let done = server
-            .chat(&body, |line| {
-                let _ = to.send(Piece::Line(line.to_owned()));
+            .reply(body.as_ref(), &name, &wake, |event| {
+                let _ = to.send(match event {
+                    Event::Line(line) => Piece::Line(line.to_owned()),
+                    Event::Again => Piece::Again(true),
+                });
             })
             .await;
         let _ = to.send(Piece::End(done.err().map(|f| f.message)));
     });
     let mut replies = app.replies.lock().unwrap_or_else(|e| e.into_inner());
-    replies.retain(|_, t| !t.inner().is_finished());
-    if let Some(old) = replies.insert(number, task) {
-        old.abort();
+    replies.retain(|_, r| !r.task.inner().is_finished());
+    if let Some(old) = replies.insert(number, Reply { task, id, woken }) {
+        old.task.abort();
     }
     Ok(())
 }
 
-/// Stops a reply. Closing the connection makes the engine stop writing.
+/// Stops a reply: halOS stops writing it.
 #[tauri::command]
-pub fn stop(app: State<'_, App>, number: u32) {
-    let mut replies = app.replies.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(task) = replies.remove(&number) {
-        task.abort();
+pub async fn stop(app: State<'_, App>, number: u32) -> Result<(), Problem> {
+    let reply = {
+        let mut replies = app.replies.lock().unwrap_or_else(|e| e.into_inner());
+        replies.remove(&number)
+    };
+    if let Some(reply) = reply {
+        reply.task.abort();
+        app.paired().await?.forget(&reply.id).await;
     }
+    Ok(())
+}
+
+/// The window is looked at again after a while, or the network is back.
+#[tauri::command]
+pub fn wake(app: State<'_, App>) {
+    let replies = app.replies.lock().unwrap_or_else(|e| e.into_inner());
+    for reply in replies.values() {
+        reply.woken.notify_one();
+    }
+}
+
+/// The chat replies that halOS has and the app may not: their names and their chats.
+#[tauri::command]
+pub async fn waiting(app: State<'_, App>) -> Result<Vec<Value>, Problem> {
+    let server = app.paired().await?;
+    // A halOS before 0.3.1 keeps none.
+    let all = server.ask(Method::GET, "/api/making", None).await;
+    Ok(all
+        .ok()
+        .and_then(|all| all.as_array().cloned())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|one| one["page"] == "chat")
+        .map(|one| json!({ "id": one["id"], "chat": one["about"] }))
+        .collect())
 }

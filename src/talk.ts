@@ -1,5 +1,5 @@
 // One reply of the model: what is sent to it, and how its answer is put together.
-import { api, type Message } from './api'
+import { api, type Message, type Named } from './api'
 
 type Sent = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
 
@@ -28,11 +28,12 @@ export function take(reply: Message, line: string) {
 
 let number = 0
 
-/** Has the model answer `list`, writing into `reply` and calling `changed` as it grows. `stop` ends
- * it; `done` resolves when nothing more will come. */
-export function answer(list: Message[], reply: Message, changed: () => void) {
+/** Has the model answer `list`, writing into `reply` and calling `changed` as it grows. Without a
+ * list, takes up the reply of that name that halOS went on writing. `stop` ends it; `done`
+ * resolves when nothing more will come. */
+export function answer(list: Message[] | null, name: Named, reply: Message, changed: () => void) {
   const mine = ++number
-  const messages = list.filter((m) => m.text || m.images || m.files).map((m) => ({ role: m.role, content: content(m) }))
+  const messages = list && list.filter((m) => m.text || m.images || m.files).map((m) => ({ role: m.role, content: content(m) }))
   let finish: () => void = () => {}
   let over = false
   const done = new Promise<void>((resolve) => { finish = resolve })
@@ -50,8 +51,12 @@ export function answer(list: Message[], reply: Message, changed: () => void) {
     void api.stop(mine)
     end()
   }
-  api.send(mine, messages, (piece) => {
+  api.send(mine, name, messages, (piece) => {
     if (over) return
+    if ('again' in piece) {
+      Object.assign(reply, { text: '', thinking: '', cut: undefined })
+      return changed()
+    }
     if ('end' in piece) return end(piece.end ?? undefined)
     try {
       take(reply, piece.line)

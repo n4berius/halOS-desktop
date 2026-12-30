@@ -25,8 +25,10 @@ export interface Message {
   cut?: boolean
 }
 export interface Problem { message: string; unpaired: boolean }
-/** A line of the reply, or its end with what went wrong. */
-export type Piece = { line: string } | { end: string | null }
+/** A line of the reply, word that it comes again from its start, or its end with what went wrong. */
+export type Piece = { line: string } | { again: true } | { end: string | null }
+/** A reply's name, which halOS keeps it by, and its chat. */
+export interface Named { id: string; chat: string }
 
 /** Set by the app: what to do when halOS doesn't know this app any more. */
 export const on = { unpaired: () => {} }
@@ -54,10 +56,14 @@ export const api = {
   chat: (id: string) => ask<{ messages: Message[] }>('chat', { id }),
   save: (id: string, title: string, messages: Message[], owner: string) => ask<void>('save_chat', { id, title, messages, owner }),
   remove: (id: string) => ask<void>('delete_chat', { id }),
-  send: (number: number, messages: unknown[], line: (p: Piece) => void) => {
+  /** No messages: takes up a reply that halOS went on writing. */
+  send: (number: number, name: Named, messages: unknown[] | null, line: (p: Piece) => void) => {
     const to = new Channel<Piece>()
     to.onmessage = line
-    return ask<void>('send', { number, messages, to })
+    return ask<void>('send', { number, ...name, messages, to })
   },
   stop: (number: number) => ask<void>('stop', { number }),
+  /** The app was away: its connections may be dead. */
+  wake: () => ask<void>('wake'),
+  waiting: () => ask<Named[]>('waiting'),
 }
