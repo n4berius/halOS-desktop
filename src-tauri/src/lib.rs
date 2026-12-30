@@ -62,6 +62,8 @@ pub fn run() {
             commands::delete_chat,
             commands::send,
             commands::stop,
+            commands::wake,
+            commands::waiting,
         ])
         .run(tauri::generate_context!())
         .expect("halOS Desktop could not start");
@@ -119,7 +121,9 @@ mod tests {
                 "allow-save-chat",
                 "allow-delete-chat",
                 "allow-send",
-                "allow-stop"
+                "allow-stop",
+                "allow-wake",
+                "allow-waiting"
             ])
         );
         assert_eq!(capability.get("remote"), None);

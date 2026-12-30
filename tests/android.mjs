@@ -148,7 +148,10 @@ if (list.some((app) => app.manage)) {
   shell('run-as', APP, 'sed', '-i', '/name=.seen./d', seen) // no quotes: adb's shell would eat them
   shell('am', 'force-stop', APP)
   run = await start()
-  await eventually('a notification', () => /pkg=io\.github\.n4berius\.halos /.test(shell('dumpsys', 'notification', '--noredact')), 90)
+  // Only those that show now: dumpsys also remembers ones that are gone.
+  const shown = () => shell('cmd', 'notification', 'list').split('\n').filter((key) => key.includes(`|${APP}|`))
+  await eventually('a notification', () => shown().length, 90)
+  console.log('Notifications showing:', shown().length, '|', adb('logcat', '-d', '-s', 'halOS').toString().trim())
   shell('cmd', 'statusbar', 'expand-notifications')
   await sleep(2000)
   picture('6-notification')

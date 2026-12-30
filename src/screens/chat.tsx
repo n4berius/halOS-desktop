@@ -38,6 +38,33 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
     if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 160) box.scrollTop = box.scrollHeight
   })
 
+  // A phone drops the connections of an app that isn't in front.
+  useEffect(() => {
+    let hidden = 0
+    const seen = () => {
+      if (document.hidden) hidden = Date.now()
+      else if (hidden && Date.now() - hidden > 5000) void api.wake()
+    }
+    const online = () => void api.wake()
+    document.addEventListener('visibilitychange', seen)
+    addEventListener('online', online)
+    return () => { document.removeEventListener('visibilitychange', seen); removeEventListener('online', online) }
+  }, [])
+  // The reply that halOS went on writing while the app was closed.
+  const resumed = useRef(false)
+  useEffect(() => {
+    if (!status || resumed.current) return
+    resumed.current = true
+    void (async () => {
+      const last = (await api.waiting()).at(-1)
+      if (!last) return
+      const { messages } = await api.chat(last.chat)
+      // Not if it is saved already, or something else was started meanwhile.
+      if (messages.at(-1)?.role !== 'user' || open.current.list.length) return
+      open.current = { id: last.chat, list: messages }
+      await reply(last.id)
+    })().catch(() => {})
+  }, [status])
   /** A reply can end after another chat was opened: it is kept with its own. */
   const keep = async (chat: Open) => {
     if (!status) return
@@ -48,17 +75,26 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
       setError('This chat isn’t saved. ' + (e as Error).message)
     }
   }
-  const reply = async () => {
+  // `taken`: the name of a reply that halOS has, which is taken up and not asked for.
+  const reply = async (taken?: string) => {
     const chat = open.current
     chat.id ||= newId()
     const me: Message = { role: 'assistant', text: '', thinking: '' }
     const asked = [...chat.list]
+    // The question is kept before the reply, so that the chat is there if the app closes.
+    const question = taken ? undefined : keep({ id: chat.id, list: asked })
     chat.list.push(me)
-    const running = answer(asked, me, redraw as () => void)
+    const running = answer(taken ? null : asked, { id: taken ?? newId(), chat: chat.id }, me, redraw as () => void)
     chat.stop = running.stop
     redraw(0)
     await running.done
+    await question
     chat.stop = undefined
+    // halOS's web page may have taken the reply up and saved it first.
+    if (me.error) {
+      const saved = await api.chat(chat.id).then((c) => c.messages, () => [])
+      if (saved.length === chat.list.length && saved.at(-1)?.role === 'assistant') chat.list = saved
+    }
     redraw(0)
     await keep(chat)
   }

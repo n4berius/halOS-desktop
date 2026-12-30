@@ -16,6 +16,8 @@
     "allow-save-chat",
     "allow-delete-chat",
     "allow-send",
-    "allow-stop"
+    "allow-stop",
+    "allow-wake",
+    "allow-waiting"
   ]
 }

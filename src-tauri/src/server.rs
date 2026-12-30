@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use spake2::{Ed25519Group, Identity, Password, Spake2};
+use tokio::sync::Notify;
 
 /// The port halOS has for apps.
 pub const PORT: u16 = 8739;
@@ -349,6 +350,30 @@ pub async fn pair(typed: &str, code: &str, name: &str) -> Done<Paired> {
     })
 }
 
+/// A reply's name, so that halOS goes on writing it while the app is away, and the app can ask
+/// for it again. halOS before 0.3.1 ignores it, and the reply ends with its connection.
+pub struct Name {
+    /// Of this reply.
+    pub id: String,
+    /// Of the chat it belongs to.
+    pub chat: String,
+}
+
+/// What a reply gives as it is written.
+pub enum Event<'a> {
+    /// A line of the server's event stream.
+    Line(&'a str),
+    /// It comes again from its start: forget what came before.
+    Again,
+}
+
+enum Broke {
+    /// The connection broke, and halOS may still have the reply.
+    Lost(Failed),
+    /// halOS answered, and that is that.
+    Said(Failed),
+}
+
 /// A paired server.
 #[derive(Clone)]
 pub struct Server {
@@ -402,30 +427,140 @@ impl Server {
             .map_err(lost)
     }
 
-    /// A reply of the model, handed on line by line as it is written. An engine may take minutes
-    /// to start, so it has no limit of time.
-    pub async fn chat(&self, body: &Value, mut line: impl FnMut(&str)) -> Done<()> {
-        let mut r = self
-            .request(Method::POST, "/v1/chat/completions")
-            .header("content-type", "application/json")
-            .body(body.to_string())
-            .send()
-            .await
-            .map_err(lost)?;
+    /// A reply of the model, handed on as it is written. `body` asks for it; none takes up one
+    /// that halOS has. A lost connection is made anew, and `woken` says that the app was away, so
+    /// that the connection may be dead without saying so.
+    pub async fn reply(
+        &self,
+        mut body: Option<&Value>,
+        name: &Name,
+        woken: &Notify,
+        mut event: impl FnMut(Event),
+    ) -> Done<()> {
+        let mut again = body.is_none();
+        let mut cut = 0;
+        loop {
+            if again {
+                event(Event::Again);
+            }
+            let done = tokio::select! {
+                done = self.stream(body, name, &mut event) => done,
+                () = self.stale(&name.id, woken) => {
+                    (body, again) = (None, true);
+                    continue;
+                }
+            };
+            let lost = match done {
+                Ok(()) => {
+                    self.forget(&name.id).await;
+                    return Ok(());
+                }
+                Err(Broke::Said(f)) => {
+                    self.forget(&name.id).await;
+                    return Err(f);
+                }
+                Err(Broke::Lost(f)) => f,
+            };
+            // Waits until halOS answers, however long that takes. Stop ends the wait.
+            let over = loop {
+                match self.kept(&name.id).await {
+                    Ok(Some(over)) => break over,
+                    Ok(None) => return Err(lost),
+                    Err(f) if f.unpaired => return Err(f),
+                    Err(_) => tokio::select! {
+                        () = tokio::time::sleep(Duration::from_secs(2)) => {}
+                        () = woken.notified() => {}
+                    },
+                }
+            };
+            // halOS has all it will ever have, and it keeps breaking off: it was cut off.
+            cut += u32::from(over);
+            if cut > 2 {
+                self.forget(&name.id).await;
+                return Err(lost);
+            }
+            (body, again) = (None, true);
+        }
+    }
+
+    /// One connection's worth of a reply. An engine may take minutes to start, so it has no limit
+    /// of time.
+    async fn stream(
+        &self,
+        body: Option<&Value>,
+        name: &Name,
+        event: &mut impl FnMut(Event),
+    ) -> Result<(), Broke> {
+        let request = match body {
+            Some(body) => self
+                .request(Method::POST, "/v1/chat/completions")
+                .header("x-halos-patient", "1")
+                .header("x-halos-page", "chat")
+                .header("x-halos-ref", &name.id)
+                .header("x-halos-about", &name.chat)
+                .header("content-type", "application/json")
+                .body(body.to_string()),
+            None => self.request(Method::GET, &format!("/api/making/{}", name.id)),
+        };
+        let mut r = request.send().await.map_err(|e| {
+            // Nothing was asked: say so at once.
+            if body.is_some() && e.is_connect() {
+                Broke::Said(lost(e))
+            } else {
+                Broke::Lost(lost(e))
+            }
+        })?;
         if !r.status().is_success() {
-            answer(r).await?;
-            return Ok(());
+            return answer(r).await.map(drop).map_err(Broke::Said);
         }
         let mut lines = Lines::default();
+        let mut line = |l: &str| event(Event::Line(l));
         while let Some(part) = r
             .chunk()
             .await
-            .map_err(|_| Failed::new("The connection to halOS was lost."))?
+            .map_err(|_| Broke::Lost(Failed::new("The connection to halOS was lost.")))?
         {
-            lines.take(&part, &mut line)?;
+            lines.take(&part, &mut line).map_err(Broke::Said)?;
         }
         lines.end(&mut line);
         Ok(())
+    }
+
+    /// Whether halOS has the reply of this name, and if so whether it is all written. An error
+    /// when halOS can't be asked.
+    async fn kept(&self, id: &str) -> Done<Option<bool>> {
+        let r = self
+            .request(Method::GET, "/api/making")
+            .timeout(Duration::from_secs(15))
+            .send()
+            .await
+            .map_err(lost)?;
+        match answer(r).await {
+            Ok(all) => Ok(all
+                .as_array()
+                .and_then(|all| all.iter().find(|one| one["id"] == id))
+                .map(|one| one["done"] == true)),
+            Err(f) if f.unpaired => Err(f),
+            // An older halOS keeps nothing for an app.
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// Ends when the app was away and halOS has the reply, so a fresh connection gets all of it.
+    async fn stale(&self, id: &str, woken: &Notify) {
+        loop {
+            woken.notified().await;
+            if matches!(self.kept(id).await, Ok(Some(_))) {
+                return;
+            }
+        }
+    }
+
+    /// Stops a reply, or says that the app has all of it.
+    pub async fn forget(&self, id: &str) {
+        let _ = self
+            .ask(Method::DELETE, &format!("/api/making/{id}"), None)
+            .await;
     }
 }
 
@@ -498,5 +633,64 @@ mod tests {
         lines.take(b"\xa9\r\ndata: c", &mut line).unwrap();
         lines.end(&mut line);
         assert_eq!(got, ["data: a", "data: é", "data: c"]);
+    }
+
+    /// Against a real halOS, run by tests/reply.mjs, which cuts the connection when told.
+    #[tokio::test]
+    #[ignore = "needs a halOS: see tests/reply.mjs"]
+    async fn a_reply_survives_a_lost_connection() {
+        let env = |name: &str| std::env::var(name).expect(name);
+        let paired = pair(&env("HALOS_ADDRESS"), &env("HALOS_CODE"), "a test")
+            .await
+            .unwrap();
+        let server = Server::new(paired).unwrap();
+        let body = json!({ "model": "halos", "stream": true,
+                           "messages": [{ "role": "user", "content": "Tell me about memory." }] });
+        let name = Name {
+            id: random().unwrap()[..32].to_owned(),
+            chat: random().unwrap()[..32].to_owned(),
+        };
+        let path = format!("/api/chats/{}", name.chat);
+        let chat = json!({ "title": "t", "messages": [], "owner": env("HALOS_OWNER") });
+        server.ask(Method::PUT, &path, Some(&chat)).await.unwrap();
+        server.ask(Method::DELETE, &path, None).await.unwrap();
+
+        let woken = Notify::new();
+        // One whole reply, then the same with the connection cut, and with the app looking again.
+        let mut texts = Vec::new();
+        for trouble in ["none", "cut", "wake"] {
+            let name = Name {
+                id: random().unwrap()[..32].to_owned(),
+                chat: name.chat.clone(),
+            };
+            let (mut text, mut lines, mut again) = (String::new(), 0, 0);
+            server
+                .reply(Some(&body), &name, &woken, |event| match event {
+                    Event::Again => {
+                        again += 1;
+                        text.clear();
+                    }
+                    Event::Line(line) => {
+                        let data = line.strip_prefix("data:").unwrap_or_default();
+                        let v: Value = serde_json::from_str(data.trim()).unwrap_or_default();
+                        text += v["choices"][0]["delta"]["content"].as_str().unwrap_or("");
+                        lines += 1;
+                        if lines == 8 && trouble == "cut" {
+                            std::net::TcpStream::connect(env("HALOS_CUT")).unwrap();
+                        }
+                        if lines == 8 && trouble == "wake" {
+                            woken.notify_one();
+                        }
+                    }
+                })
+                .await
+                .unwrap();
+            assert_eq!(again > 0, trouble != "none", "{trouble}");
+            assert!(!text.is_empty());
+            assert_eq!(server.kept(&name.id).await.unwrap(), None, "{trouble}");
+            texts.push(text);
+        }
+        assert_eq!(texts[0], texts[1]);
+        assert_eq!(texts[0], texts[2]);
     }
 }

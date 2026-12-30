@@ -55,3 +55,13 @@ commands.allow = ["stop"]
 identifier = "allow-manage"
 description = "Allows manage."
 commands.allow = ["manage"]
+
+[[permission]]
+identifier = "allow-wake"
+description = "Allows wake."
+commands.allow = ["wake"]
+
+[[permission]]
+identifier = "allow-waiting"
+description = "Allows waiting."
+commands.allow = ["waiting"]
