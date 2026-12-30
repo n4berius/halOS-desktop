@@ -1,19 +1,24 @@
 // The chat, with the earlier ones beside it, or behind a button on a narrow screen. halOS keeps
 // them, so they are the same as on its web page.
+import { Fragment } from 'preact'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks'
-import { api, type Message, type SavedChat, type Status, type Where } from '../api'
+import { api, type Message, type ProjectName, type SavedChat, type Status, type Where } from '../api'
 import { Markdown } from '../markdown'
-import { answer } from '../talk'
-import { Copy, Logo } from '../ui'
+import { answer, preamble } from '../talk'
+import { Ask, Copy, Logo } from '../ui'
+import { ProjectPage } from './project'
 
-interface Open { id: string; list: Message[]; stop?: () => void }
-const fresh = (): Open => ({ id: '', list: [] })
+interface Open { id: string; list: Message[]; project?: string; stop?: () => void }
+const fresh = (project?: string): Open => ({ id: '', list: [], project })
 const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
 const titleOf = (list: Message[]) => (list[0]?.text.replace(/\s+/g, ' ') || 'A picture').slice(0, 80)
 
 export function Chat({ server, signOut }: { server: Where; signOut: () => Promise<void> }) {
   const [status, setStatus] = useState<Status | null>(null)
   const [chats, setChats] = useState<SavedChat[]>([])
+  /** None: halOS is older than projects, or didn't answer yet. */
+  const [projects, setProjects] = useState<ProjectName[] | null>(null)
+  const [naming, setNaming] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [drawer, setDrawer] = useState(false)
   const [asking, setAsking] = useState<SavedChat | 'out' | null>(null)
@@ -26,6 +31,7 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
   const load = () => {
     api.status().then((s) => { setStatus(s); setError('') }, (e: Error) => { setStatus(null); setError(e.message) })
     api.chats().then(setChats, () => {})
+    api.projects().then(setProjects, () => {})
   }
   useEffect(() => {
     load()
@@ -69,7 +75,7 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
   const keep = async (chat: Open) => {
     if (!status) return
     try {
-      await api.save(chat.id, titleOf(chat.list), chat.list, status.user.name)
+      await api.save(chat.id, titleOf(chat.list), chat.list, status.user.name, chat.project)
       setChats(await api.chats())
     } catch (e) {
       setError('This chat isn’t saved. ' + (e as Error).message)
@@ -81,10 +87,20 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
     chat.id ||= newId()
     const me: Message = { role: 'assistant', text: '', thinking: '' }
     const asked = [...chat.list]
+    // The project as it is now, so that a change made on another device counts.
+    let system = ''
+    if (chat.project && !taken && projects?.some((p) => p.id === chat.project)) {
+      try {
+        system = preamble(await api.project(chat.project))
+      } catch (e) {
+        setError('Not sent, because the project couldn’t be read. ' + (e as Error).message)
+        return redraw(0)
+      }
+    }
     // The question is kept before the reply, so that the chat is there if the app closes.
     const question = taken ? undefined : keep({ id: chat.id, list: asked })
     chat.list.push(me)
-    const running = answer(taken ? null : asked, { id: taken ?? newId(), chat: chat.id }, me, redraw as () => void)
+    const running = answer(taken ? null : asked, { id: taken ?? newId(), chat: chat.id }, me, redraw as () => void, system)
     chat.stop = running.stop
     redraw(0)
     await running.done
@@ -111,11 +127,22 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
     if (c.id === open.current.id) return
     try {
       const { messages } = await api.chat(c.id)
-      open.current = { id: c.id, list: messages }
+      open.current = { id: c.id, list: messages, project: c.project }
       redraw(0)
     } catch (e) { setError((e as Error).message) }
   }
-  const startNew = () => { open.current = fresh(); setDrawer(false); redraw(0) }
+  const startNew = (project?: string) => { open.current = fresh(project); setDrawer(false); redraw(0) }
+  const makeProject = async () => {
+    const name = naming?.trim()
+    if (!name || !status) return
+    setNaming(null)
+    const id = newId()
+    try {
+      await api.saveProject(id, { name, instructions: '', files: [] }, status.user.name)
+      setProjects(await api.projects())
+      startNew(id)
+    } catch (e) { setError((e as Error).message) }
+  }
   const remove = async (c: SavedChat) => {
     setAsking(null)
     try {
@@ -127,18 +154,33 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
 
   const busy = !!now.stop
   const running = !!status?.running
+  // A chat of a project that is gone is a chat like any other.
+  const project = projects?.find((p) => p.id === now.project)
+  const loose = chats.filter((c) => !projects?.some((p) => p.id === c.project))
+  const row = (c: SavedChat, inside?: boolean) => (
+    <div key={c.id} class={(c.id === now.id ? 'item on' : 'item') + (inside ? ' inside' : '')}>
+      <button type="button" class="title" onClick={() => show(c)}>{c.title}</button>
+      <button type="button" class="x" aria-label={'Delete ' + c.title} onClick={() => setAsking(c)}>×</button>
+    </div>
+  )
   return (
     <div class="chat">
       <aside class={drawer ? 'side open' : 'side'}>
         <div class="row brand"><Logo size={24} /><b>halOS</b></div>
-        <button type="button" class="b wide" onClick={startNew}>New chat</button>
-        <nav aria-label="Recent chats">
-          {chats.map((c) => (
-            <div key={c.id} class={c.id === now.id ? 'item on' : 'item'}>
-              <button type="button" class="title" onClick={() => show(c)}>{c.title}</button>
-              <button type="button" class="x" aria-label={'Delete ' + c.title} onClick={() => setAsking(c)}>×</button>
-            </div>
+        <button type="button" class="b wide" onClick={() => startNew()}>New chat</button>
+        <nav aria-label="Projects and chats">
+          {projects && <div class="lab">Projects</div>}
+          {projects?.map((p) => (
+            <Fragment key={p.id}>
+              <div class={p.id === now.project && !now.id ? 'item on' : 'item'}>
+                <button type="button" class="title" onClick={() => startNew(p.id)}>{p.name}</button>
+              </div>
+              {p.id === now.project && chats.filter((c) => c.project === p.id).map((c) => row(c, true))}
+            </Fragment>
           ))}
+          {projects && <button type="button" class="add" onClick={() => setNaming('')}>+ New project</button>}
+          {projects && <div class="lab">Chats</div>}
+          {loose.map((c) => row(c))}
         </nav>
         {status?.manage && <button type="button" class="b wide" onClick={() => api.manage().catch((e: Error) => { setDrawer(false); setError(e.message) })}>Manage halOS</button>}
         <div class="foot">
@@ -151,15 +193,23 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
         <header class="row">
           <button type="button" class="b menu" aria-label="Chats" onClick={() => setDrawer(true)}>☰</button>
           <div class="fill">
-            <h1>{now.list.length ? titleOf(now.list) : 'New chat'}</h1>
+            <h1>{now.list.length ? titleOf(now.list) : project ? project.name : 'New chat'}</h1>
             <div class="mut state"><span class={running ? 'dot on' : 'dot'} />{server.hostname} · {!status ? 'not connected' : status.model ? status.model + (running ? '' : ' (not running)') : 'no model chosen'}</div>
           </div>
-          <button type="button" class="b" aria-label="New chat" onClick={startNew}>+</button>
+          <button type="button" class="b" aria-label={project ? 'New chat in ' + project.name : 'New chat'} onClick={() => startNew(project?.id)}>+</button>
         </header>
         {error && <p class="err bar" role="alert">{error}</p>}
         <div class="log">
           <div class="column">
-            {!now.list.length && <div class="hello"><Logo /><p class="mut">{running ? 'Ask ' + status!.model + ' something.' : 'A model has to run on halOS before you can chat.'}</p></div>}
+            {!now.list.length && project && status && (
+              <ProjectPage
+                key={project.id} id={project.id} owner={status.user.name}
+                chats={chats.filter((c) => c.project === project.id)} show={show}
+                changed={() => api.projects().then(setProjects, () => {})}
+                deleted={() => { startNew(); api.projects().then(setProjects, () => {}) }}
+              />
+            )}
+            {!now.list.length && !project && <div class="hello"><Logo /><p class="mut">{running ? 'Ask ' + status!.model + ' something.' : 'A model has to run on halOS before you can chat.'}</p></div>}
             {now.list.map((m, i) => m.role === 'user'
               ? <div key={i} class="you">{m.images?.map((u) => <img src={u} alt="" />)}{m.text}</div>
               : (
@@ -182,7 +232,7 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
         </div>
         <form class="composer" onSubmit={(e) => { e.preventDefault(); send() }}>
           <textarea
-            rows={1} value={draft} placeholder="Write a message" aria-label="Message"
+            rows={1} value={draft} placeholder={project && !now.list.length ? 'Start a chat in this project' : 'Write a message'} aria-label="Message"
             onInput={(e) => setDraft(e.currentTarget.value)}
             onKeyDown={(e) => {
               // On a phone Enter makes a new line; the button sends.
@@ -196,26 +246,20 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
         </form>
       </main>
       {asking && (
-        <Confirm
+        <Ask
           title={asking === 'out' ? 'Sign out of ' + server.hostname + '?' : 'Delete this chat?'}
-          text={asking === 'out' ? 'To use it again, you pair the app with a new code. Your chats stay on halOS.' : asking.title}
           ok={asking === 'out' ? 'Sign out' : 'Delete'}
           cancel={() => setAsking(null)}
           run={() => (asking === 'out' ? void signOut() : void remove(asking))}
-        />
+        >
+          <p class="mut">{asking === 'out' ? 'To use it again, you pair the app with a new code. Your chats stay on halOS.' : asking.title}</p>
+        </Ask>
+      )}
+      {naming !== null && (
+        <Ask title="New project" ok="Create" off={!naming.trim()} cancel={() => setNaming(null)} run={() => void makeProject()}>
+          <input aria-label="Name" placeholder="Name" maxLength={80} value={naming} onInput={(e) => setNaming(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void makeProject() }} />
+        </Ask>
       )}
     </div>
-  )
-}
-
-function Confirm(p: { title: string; text: string; ok: string; cancel: () => void; run: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => dialog.current?.showModal(), [])
-  return (
-    <dialog ref={dialog} onClose={p.cancel}>
-      <h2>{p.title}</h2>
-      <p class="mut">{p.text}</p>
-      <div class="row end"><button type="button" class="b" onClick={p.cancel}>Cancel</button><button type="button" class="b p" onClick={p.run}>{p.ok}</button></div>
-    </dialog>
   )
 }

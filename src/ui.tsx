@@ -1,5 +1,6 @@
 // Small parts that the screens share.
-import { useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
 
 /** The halOS mark: an "h" with a tilted halo. */
 export const Logo = ({ size = 48 }: { size?: number }) => (
@@ -13,4 +14,17 @@ export function Copy({ text }: { text: string }) {
   const [done, setDone] = useState(false)
   const copy = () => navigator.clipboard.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500) }, () => {})
   return <button type="button" class="b" onClick={copy}>{done ? 'Copied' : 'Copy'}</button>
+}
+
+/** A question or a small form over the page. */
+export function Ask(p: { title: string; ok: string; cancel: () => void; run: () => void; off?: boolean; children?: ComponentChildren }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => dialog.current?.showModal(), [])
+  return (
+    <dialog ref={dialog} onClose={p.cancel}>
+      <h2>{p.title}</h2>
+      {p.children}
+      <div class="row end"><button type="button" class="b" onClick={p.cancel}>Cancel</button><button type="button" class="b p" disabled={p.off} onClick={p.run}>{p.ok}</button></div>
+    </dialog>
+  )
 }

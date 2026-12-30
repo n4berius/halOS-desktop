@@ -12,7 +12,10 @@ export interface Status {
   /** This app may open halOS's web page. halOS before 0.2.9 doesn't say. */
   manage?: boolean
 }
-export interface SavedChat { id: string; title: string; updated: number }
+export interface SavedChat { id: string; title: string; updated: number; project?: string }
+export interface ProjectName { id: string; name: string; updated: number }
+/** Instructions and text files that go with every chat of the project. halOS keeps them. */
+export interface Project { name: string; instructions: string; files: { name: string; text: string }[] }
 /** A message as halOS keeps it, the same as its web page writes. */
 export interface Message {
   role: 'user' | 'assistant'
@@ -54,8 +57,12 @@ export const api = {
   status: () => ask<Status>('status'),
   chats: () => ask<SavedChat[]>('chats'),
   chat: (id: string) => ask<{ messages: Message[] }>('chat', { id }),
-  save: (id: string, title: string, messages: Message[], owner: string) => ask<void>('save_chat', { id, title, messages, owner }),
+  save: (id: string, title: string, messages: Message[], owner: string, project?: string) => ask<void>('save_chat', { id, title, messages, owner, project }),
   remove: (id: string) => ask<void>('delete_chat', { id }),
+  projects: () => ask<ProjectName[]>('projects'),
+  project: (id: string) => ask<Project>('project', { id }),
+  saveProject: (id: string, project: Project, owner: string) => ask<void>('save_project', { id, project, owner }),
+  removeProject: (id: string) => ask<void>('delete_project', { id }),
   /** No messages: takes up a reply that halOS went on writing. */
   send: (number: number, name: Named, messages: unknown[] | null, line: (p: Piece) => void) => {
     const to = new Channel<Piece>()
