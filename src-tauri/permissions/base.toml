@@ -65,3 +65,23 @@ commands.allow = ["wake"]
 identifier = "allow-waiting"
 description = "Allows waiting."
 commands.allow = ["waiting"]
+
+[[permission]]
+identifier = "allow-projects"
+description = "Allows projects."
+commands.allow = ["projects"]
+
+[[permission]]
+identifier = "allow-project"
+description = "Allows project."
+commands.allow = ["project"]
+
+[[permission]]
+identifier = "allow-save-project"
+description = "Allows save_project."
+commands.allow = ["save_project"]
+
+[[permission]]
+identifier = "allow-delete-project"
+description = "Allows delete_project."
+commands.allow = ["delete_project"]

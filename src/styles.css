@@ -100,3 +100,17 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   .shade { display: block; position: fixed; inset: 0; z-index: 1; background: rgb(0 0 0 / .5); }
   .menu { display: block; }
 }
+
+/* Projects */
+.lab { padding: 10px 10px 2px; font-size: 12px; font-weight: 700; color: var(--mut); }
+.item.inside .title { padding-left: 24px; }
+.add { flex: none; min-height: var(--tap); padding: 0 10px; border: 0; background: none; color: var(--ac); text-align: left; cursor: pointer; }
+.card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--ln); border-radius: var(--radius); background: var(--pn); overflow-wrap: anywhere; }
+.line { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--ln); min-height: var(--tap); }
+.line .x, .line .open { border: 0; background: none; min-height: var(--tap); cursor: pointer; }
+.line .x { flex: none; width: var(--tap); color: var(--mut); }
+.line .open { flex: 1; padding: 0; text-align: left; }
+dialog textarea { min-height: 30vh; resize: vertical; }
+.pick { display: inline-flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+.pick input { position: absolute; inset: 0; min-height: 0; opacity: 0; cursor: pointer; }
+.pick:focus-within { outline: 3px solid var(--ac); outline-offset: 2px; }

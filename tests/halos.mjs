@@ -1,4 +1,4 @@
-// The app against a real halOS: pairs it with a code, chats, and signs out. Not part of Checks,
+// The app against a real halOS: pairs it with a code, chats, makes a project, and signs out. Not part of Checks,
 // which has no halOS. Start one (in the halOS repository, `HALOS_LISTEN_APPS=127.0.0.1:8739
 // dev/run.sh`, with a model running), get a code under Connect an app, and then:
 //
@@ -41,14 +41,41 @@ try {
     await eventually('a narrow window', () => run('return innerWidth === 360'))
     assert.equal(await run('return document.documentElement.scrollWidth <= innerWidth'), true, 'scrolls sideways')
     await picture('chat-narrow')
+    await resize(1000, 700)
+    // A project: its instructions and a file, and a chat in it.
+    await click(run, '+ New project')
+    await type(run, 'dialog input', 'Home server')
+    await click(run, 'Create')
+    await says(run, 'Instructions')
+    await click(run, 'Edit')
+    await type(run, 'dialog textarea', 'Answer briefly.')
+    await click(run, 'Save')
+    await says(run, 'Answer briefly.')
+    await run(`const d = new DataTransfer(); d.items.add(new File(['128 GB'], 'hardware.md')); const i = document.querySelector('input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true }))`)
+    await says(run, 'hardware.md')
+    assert.equal(await run("const l = document.querySelector('.log'); return l.scrollWidth <= l.clientWidth"), true, 'the project scrolls sideways')
+    await picture('project')
+    await resize(360, 640)
+    await eventually('a narrow window', () => run('return innerWidth === 360'))
+    assert.equal(await run('return document.documentElement.scrollWidth <= innerWidth'), true, 'scrolls sideways')
+    await picture('project-narrow')
+    await type(run, 'textarea[aria-label=Message]', 'What machine is this?')
+    await click(run, 'Send')
+    await eventually('a whole reply', () => run("return !!document.querySelector('.it .md') && [...document.querySelectorAll('.it button')].some((b) => b.textContent === 'Try again')"))
+    await eventually('the chat in its project', () => run("return [...document.querySelectorAll('.side .item.inside')].length === 1"))
+    assert.deepEqual(await run("return [...document.querySelectorAll('.err')].map((e) => e.textContent)"), [])
   })
   // Started again, it is still paired and has the chat.
   await open(env, async ({ run, picture }) => {
     await says(run, 'Signed in as')
-    await run("document.querySelector('.item .title').click()")
+    await run("[...document.querySelectorAll('.item .title')].find((b) => b.textContent.startsWith('Which model')).click()")
     await says(run, 'Which model fits 128 GB best?')
     await eventually('the reply', () => run("return !!document.querySelector('.it .md')"))
     await picture('again')
+    // The project is halOS's, so it is there after a restart too.
+    await click(run, 'Home server')
+    await says(run, 'hardware.md')
+    await says(run, 'What machine is this?')
     await click(run, 'Sign out')
     await run("document.querySelector('dialog .p').click()")
     await says(run, 'Connect to your halOS')

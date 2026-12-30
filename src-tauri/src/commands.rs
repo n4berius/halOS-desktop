@@ -263,9 +263,14 @@ pub async fn save_chat(
     title: String,
     messages: Vec<Value>,
     owner: String,
+    project: Option<String>,
 ) -> Result<(), Problem> {
     let (server, path) = (app.paired().await?, chat_path(&id)?);
-    let body = json!({ "title": title, "messages": messages, "owner": owner });
+    let mut body = json!({ "title": title, "messages": messages, "owner": owner });
+    // Left out, the chat stays in the project it is in.
+    if let Some(project) = project {
+        body["project"] = project.into();
+    }
     server.ask(Method::PUT, &path, Some(&body)).await?;
     Ok(())
 }
@@ -273,6 +278,44 @@ pub async fn save_chat(
 #[tauri::command]
 pub async fn delete_chat(app: State<'_, App>, id: String) -> Result<(), Problem> {
     let (server, path) = (app.paired().await?, chat_path(&id)?);
+    server.ask(Method::DELETE, &path, None).await?;
+    Ok(())
+}
+
+fn project_path(id: &str) -> Result<String, Problem> {
+    an_id(id).map_err(|_| Failed::new("There is no such project."))?;
+    Ok(format!("/api/projects/{id}"))
+}
+
+#[tauri::command]
+pub async fn projects(app: State<'_, App>) -> Result<Value, Problem> {
+    let server = app.paired().await?;
+    Ok(server.ask(Method::GET, "/api/projects", None).await?)
+}
+
+#[tauri::command]
+pub async fn project(app: State<'_, App>, id: String) -> Result<Value, Problem> {
+    let (server, path) = (app.paired().await?, project_path(&id)?);
+    Ok(server.ask(Method::GET, &path, None).await?)
+}
+
+#[tauri::command]
+pub async fn save_project(
+    app: State<'_, App>,
+    id: String,
+    project: Value,
+    owner: String,
+) -> Result<(), Problem> {
+    let (server, path) = (app.paired().await?, project_path(&id)?);
+    let mut body = project;
+    body["owner"] = owner.into();
+    server.ask(Method::PUT, &path, Some(&body)).await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_project(app: State<'_, App>, id: String) -> Result<(), Problem> {
+    let (server, path) = (app.paired().await?, project_path(&id)?);
     server.ask(Method::DELETE, &path, None).await?;
     Ok(())
 }
