@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const APP = 'io.github.n4berius.halos'
@@ -162,6 +163,38 @@ if ((await fetch(`${HALOS}/api/projects`, { headers: { cookie } })).ok) {
     return project.files[0]?.text === 'The server is in the hall.\n'
   })
   picture('9-file')
+
+  // A tool server of the phone's own: one here in plain http, and one on the web in https.
+  const tools = createServer((request, response) => {
+    let body = ''
+    request.on('data', (part) => { body += part })
+    request.on('end', () => {
+      if (request.method !== 'POST') return response.writeHead(405).end()
+      const { id, method, params } = JSON.parse(body)
+      if (id === undefined) return response.writeHead(202).end()
+      const result = method === 'initialize'
+        ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'test', version: '1' } }
+        : { tools: [{ name: 'ring', description: 'Rings a bell.', inputSchema: { type: 'object' } }] }
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, result }))
+    })
+  })
+  await new Promise((done) => tools.listen(8765, '127.0.0.1', done))
+  const addServer = async (name, url) => {
+    await run("[...document.querySelectorAll('section.card')].find((s) => s.querySelector('h3')?.textContent === 'Tools').querySelector('button').click()")
+    await type(run, 'dialog input[aria-label=Name]', name)
+    await type(run, 'dialog input[aria-label=Address]', url)
+    await run("[...document.querySelectorAll('dialog button')].find((b) => b.textContent === 'Add').click()")
+  }
+  await addServer('Bell', 'http://10.0.2.2:8765/mcp')
+  await eventually('the tool server', () => run("return !document.querySelector('dialog') && !!document.querySelector('.check input:checked')"))
+  picture('10-tools')
+  // No tool server is there, but the certificate has to be checked to find that out.
+  await addServer('Web', 'https://example.com/mcp')
+  const said = await eventually('the answer from the web', () => run("return document.querySelector('dialog .err')?.textContent"), 60)
+  console.log('https said:', said)
+  assert.ok(!/certificate|issuer/i.test(said), said)
+  await click(run, 'Cancel')
+  tools.close()
 } else console.log('This halOS has no projects: not tried.')
 
 // halOS's alerts become notifications. What was there at the first look counts as seen, so forget

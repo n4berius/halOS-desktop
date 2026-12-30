@@ -23,6 +23,7 @@ jobs:
         with:
           repository: n4berius/halOS
           path: halos
+          ref: claude/project-thread-k67eql
           persist-credentials: false
       - name: Rust
         run: |
