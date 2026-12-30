@@ -55,28 +55,34 @@ pub struct Skill {
 }
 
 fn file(handle: &AppHandle) -> Result<PathBuf, Problem> {
-    let dir = handle.path().app_data_dir().map_err(no)?;
+    let dir = handle.path().app_data_dir().map_err(unkept)?;
     Ok(dir.join("tools.json"))
 }
 
-fn no(e: impl std::fmt::Display) -> Problem {
-    Failed::new(format!("The tool server didn't work: {e}")).into()
+/// Plain words only: the library's own errors name Rust types and can hold a whole web page.
+fn no(why: &str) -> Problem {
+    Failed::new(format!("The tool server didn't work: {why}.")).into()
+}
+
+/// The file of this device that keeps them.
+fn unkept(e: impl std::fmt::Display) -> Problem {
+    Failed::new(format!("Couldn't keep your tool servers and skills: {e}")).into()
 }
 
 fn read(handle: &AppHandle) -> Result<Kept, Problem> {
     match fs::read(file(handle)?) {
-        Ok(text) => serde_json::from_slice(&text).map_err(no),
+        Ok(text) => serde_json::from_slice(&text).map_err(unkept),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Kept::default()),
-        Err(e) => Err(no(e)),
+        Err(e) => Err(unkept(e)),
     }
 }
 
 fn write(handle: &AppHandle, kept: &Kept) -> Result<(), Problem> {
     let file = file(handle)?;
     if let Some(dir) = file.parent() {
-        fs::create_dir_all(dir).map_err(no)?;
+        fs::create_dir_all(dir).map_err(unkept)?;
     }
-    fs::write(file, serde_json::to_vec(kept).map_err(no)?).map_err(no)
+    fs::write(file, serde_json::to_vec(kept).map_err(unkept)?).map_err(unkept)
 }
 
 type Client = rmcp::service::RunningService<rmcp::RoleClient, ()>;
@@ -85,13 +91,14 @@ type Client = rmcp::service::RunningService<rmcp::RoleClient, ()>;
 async fn connect(server: &Server) -> Result<Client, Problem> {
     let wait = Duration::from_secs(30);
     if server.command.is_empty() {
-        let transport = StreamableHttpClientTransport::from_config(
+        let transport = StreamableHttpClientTransport::with_client(
+            http()?,
             StreamableHttpClientTransportConfig::with_uri(server.url.as_str()),
         );
         return tokio::time::timeout(wait, ().serve(transport))
             .await
             .map_err(|_| no("it didn't answer"))?
-            .map_err(no);
+            .map_err(|_| no("nothing at that address answered as one. Check the address"));
     }
     #[cfg(desktop)]
     {
@@ -105,14 +112,41 @@ async fn connect(server: &Server) -> Result<Client, Problem> {
             .args(words)
             .stderr(std::process::Stdio::null())
             .kill_on_drop(true);
-        let transport = rmcp::transport::TokioChildProcess::new(command).map_err(no)?;
+        let transport = rmcp::transport::TokioChildProcess::new(command)
+            .map_err(|_| no("that program couldn't be started. Check the command"))?;
         tokio::time::timeout(wait, ().serve(transport))
             .await
             .map_err(|_| no("it didn't answer"))?
-            .map_err(no)
+            .map_err(|_| no("the program didn't answer as one. Check the command"))
     }
     #[cfg(not(desktop))]
     Err(no("a phone can't run programs"))
+}
+
+/// The client for tool servers. On Android the usual one would check certificates through a part
+/// of Android that would have to be set up first, so it is given Android's list of authorities.
+fn http() -> Result<reqwest::Client, Problem> {
+    let builder = reqwest::Client::builder();
+    #[cfg(target_os = "android")]
+    let builder = builder.tls_certs_only(authorities());
+    builder
+        .build()
+        .map_err(|_| no("this device couldn't start a connection"))
+}
+
+/// The authorities Android ships. Android 14 and later keep them in the first of these folders.
+#[cfg(target_os = "android")]
+fn authorities() -> Vec<reqwest::Certificate> {
+    [
+        "/apex/com.android.conscrypt/cacerts",
+        "/system/etc/security/cacerts",
+    ]
+    .iter()
+    .find_map(|dir| fs::read_dir(dir).ok())
+    .into_iter()
+    .flatten()
+    .filter_map(|entry| reqwest::Certificate::from_pem(&fs::read(entry.ok()?.path()).ok()?).ok())
+    .collect()
 }
 
 /// The words of a command line, with quotes keeping words together. No shell reads it, so nothing
@@ -141,7 +175,7 @@ async fn list(server: &Server) -> Result<Vec<rmcp::model::Tool>, Problem> {
     let tools = tokio::time::timeout(Duration::from_secs(20), client.list_all_tools())
         .await
         .map_err(|_| no("it didn't answer"))?
-        .map_err(no)?;
+        .map_err(|_| no("it didn't say which tools it has"))?;
     let _ = client.cancel().await;
     Ok(tools)
 }
@@ -341,7 +375,7 @@ pub async fn use_tool(
     let got = tokio::time::timeout(Duration::from_secs(120), client.call_tool(asked))
         .await
         .map_err(|_| no("it took too long"))?
-        .map_err(no)?;
+        .map_err(refused)?;
     let _ = client.cancel().await;
     let text: Vec<&str> = got
         .content
@@ -356,6 +390,14 @@ pub async fn use_tool(
             .unwrap_or_else(|| "The tool returned nothing that is text.".into());
     }
     Ok(short(text))
+}
+
+/// What a server says about a call it turned down is for the model to read.
+fn refused(e: rmcp::ServiceError) -> Problem {
+    match e {
+        rmcp::ServiceError::McpError(e) => no(&e.message.chars().take(300).collect::<String>()),
+        _ => no("the connection to it broke"),
+    }
 }
 
 /// The start and the end of a long answer.

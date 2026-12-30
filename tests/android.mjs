@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const APP = 'io.github.n4berius.halos'
@@ -41,7 +42,15 @@ function screen() {
 /** Taps Android's own button with these words, such as in a permission question. */
 async function tap(words) {
   const at = await eventually(`a button “${words.source}”`, () => {
-    for (const node of screen().match(/<node [^>]*>/g) ?? []) {
+    let shown = screen()
+    // A slow emulator's home screen now and then stops responding, and its question lies over ours.
+    const stuck = /<node [^>]*text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(shown)
+    if (stuck && shown.includes('responding')) {
+      const [a, b, c, d] = stuck.slice(1).map(Number)
+      shell('input', 'tap', String((a + c) / 2), String((b + d) / 2))
+      shown = screen()
+    }
+    for (const node of shown.match(/<node [^>]*>/g) ?? []) {
       const text = /text="([^"]*)"/.exec(node)?.[1]
       const bounds = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node)
       if (text && words.test(text) && bounds) {
@@ -138,6 +147,63 @@ if (apps.some((app) => app.manage)) {
   shell('input', 'keyevent', 'KEYCODE_BACK')
   await eventually('the chat again', () => !screen().includes('‹ Chat'))
 } else console.log('This halOS has no "Manage halOS": not tried.')
+
+// A project, and a file from the phone for it, picked in Android's own screen.
+if ((await fetch(`${HALOS}/api/projects`, { headers: { cookie } })).ok) {
+  writeFileSync(`${out}/phone-notes.txt`, 'The server is in the hall.\n')
+  adb('push', `${out}/phone-notes.txt`, '/sdcard/Download/phone-notes.txt')
+  shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Download/phone-notes.txt')
+  await click(run, '+ New project')
+  await type(run, 'dialog input', 'Home server')
+  await click(run, 'Create')
+  await eventually('the project', () => run("return !!document.querySelector('.pick')"))
+  await sleep(1000)
+  assert.equal(await run('return document.documentElement.scrollWidth <= innerWidth'), true, 'scrolls sideways')
+  picture('7-project')
+  await tap(/^Add$/)
+  await sleep(3000)
+  picture('8-picker')
+  await tap(/^phone-notes\.txt$/)
+  await says(run, 'phone-notes.txt')
+  await eventually('the file on halOS', async () => {
+    const [{ id }] = await (await fetch(`${HALOS}/api/projects`, { headers: { cookie } })).json()
+    const project = await (await fetch(`${HALOS}/api/projects/${id}`, { headers: { cookie } })).json()
+    return project.files[0]?.text === 'The server is in the hall.\n'
+  })
+  picture('9-file')
+
+  // A tool server of the phone's own: one here in plain http, and one on the web in https.
+  const tools = createServer((request, response) => {
+    let body = ''
+    request.on('data', (part) => { body += part })
+    request.on('end', () => {
+      if (request.method !== 'POST') return response.writeHead(405).end()
+      const { id, method, params } = JSON.parse(body)
+      if (id === undefined) return response.writeHead(202).end()
+      const result = method === 'initialize'
+        ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'test', version: '1' } }
+        : { tools: [{ name: 'ring', description: 'Rings a bell.', inputSchema: { type: 'object' } }] }
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, result }))
+    })
+  })
+  await new Promise((done) => tools.listen(8765, '127.0.0.1', done))
+  const addServer = async (name, url) => {
+    await run("[...document.querySelectorAll('section.card')].find((s) => s.querySelector('h3')?.textContent === 'Tools').querySelector('button').click()")
+    await type(run, 'dialog input[aria-label=Name]', name)
+    await type(run, 'dialog input[aria-label=Address]', url)
+    await run("[...document.querySelectorAll('dialog button')].find((b) => b.textContent === 'Add').click()")
+  }
+  await addServer('Bell', 'http://10.0.2.2:8765/mcp')
+  await eventually('the tool server', () => run("return !document.querySelector('dialog') && !!document.querySelector('.check input:checked')"))
+  picture('10-tools')
+  // No tool server is there, but the certificate has to be checked to find that out.
+  await addServer('Web', 'https://example.com/mcp')
+  const said = await eventually('the answer from the web', () => run("return document.querySelector('dialog .err')?.textContent"), 60)
+  console.log('https said:', said)
+  assert.ok(!/certificate|issuer/i.test(said), said)
+  await click(run, 'Cancel')
+  tools.close()
+} else console.log('This halOS has no projects: not tried.')
 
 // halOS's alerts become notifications. What was there at the first look counts as seen, so forget
 // that, start the app again, and they are new.
