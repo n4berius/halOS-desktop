@@ -45,6 +45,8 @@ The first line lets Flatpak fetch what the app runs on. The app is then in your 
 
 A project keeps instructions and text files that go with each chat in it. halOS stores them, so your computer and phone show the same ones. You need a halOS newer than 0.3.1; with an older one the app shows no projects.
 
+A project can switch on tool servers (MCP) that you add by their address. They stay on the device where you added them, and the model asks before it runs a tool.
+
 ## Notifications
 
 On a computer the app shows halOS's alerts as notifications while it is open. You need halOS 0.2.9 or newer, an admin account, and **Manage halOS** switched on for the app under **Connect an app** on the halOS web page.

@@ -11,7 +11,12 @@ export interface Status {
   running: boolean
   /** This app may open halOS's web page. halOS before 0.2.9 doesn't say. */
   manage?: boolean
+  /** How many tokens the running model holds at once. Not every engine says. */
+  context?: number | null
 }
+export interface ToolServers { servers: { id: string; name: string; url: string }[]; on: Record<string, string[]> }
+/** A tool of a server that the project has on. */
+export interface Offered { server: string; serverName: string; name: string; description?: string; parameters: unknown }
 export interface SavedChat { id: string; title: string; updated: number; project?: string }
 export interface ProjectName { id: string; name: string; updated: number }
 /** Instructions and text files that go with every chat of the project. halOS keeps them. */
@@ -23,6 +28,8 @@ export interface Message {
   thinking: string
   images?: string[]
   files?: { parts: ({ text: string } | { image: string })[] }[]
+  /** The tools the model used for this reply. */
+  tools?: { server: string; name: string; args: string; result: string }[]
   error?: string
   stopped?: boolean
   cut?: boolean
@@ -64,10 +71,16 @@ export const api = {
   saveProject: (id: string, project: Project, owner: string) => ask<void>('save_project', { id, project, owner }),
   removeProject: (id: string) => ask<void>('delete_project', { id }),
   /** No messages: takes up a reply that halOS went on writing. */
-  send: (number: number, name: Named, messages: unknown[] | null, line: (p: Piece) => void) => {
+  toolServers: () => ask<ToolServers>('tool_servers'),
+  addToolServer: (id: string, name: string, url: string) => ask<void>('add_tool_server', { id, name, url }),
+  removeToolServer: (id: string) => ask<void>('remove_tool_server', { id }),
+  switchToolServer: (project: string, id: string, on: boolean) => ask<void>('switch_tool_server', { project, id, on }),
+  projectTools: (project: string) => ask<Offered[]>('project_tools', { project }),
+  useTool: (server: string, name: string, args: unknown) => ask<string>('use_tool', { server, name, args }),
+  send: (number: number, name: Named, messages: unknown[] | null, tools: unknown[] | null, line: (p: Piece) => void) => {
     const to = new Channel<Piece>()
     to.onmessage = line
-    return ask<void>('send', { number, ...name, messages, to })
+    return ask<void>('send', { number, ...name, messages, tools, to })
   },
   stop: (number: number) => ask<void>('stop', { number }),
   /** The app was away: its connections may be dead. */

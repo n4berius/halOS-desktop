@@ -85,3 +85,33 @@ commands.allow = ["save_project"]
 identifier = "allow-delete-project"
 description = "Allows delete_project."
 commands.allow = ["delete_project"]
+
+[[permission]]
+identifier = "allow-tool-servers"
+description = "Allows tool_servers."
+commands.allow = ["tool_servers"]
+
+[[permission]]
+identifier = "allow-add-tool-server"
+description = "Allows add_tool_server."
+commands.allow = ["add_tool_server"]
+
+[[permission]]
+identifier = "allow-remove-tool-server"
+description = "Allows remove_tool_server."
+commands.allow = ["remove_tool_server"]
+
+[[permission]]
+identifier = "allow-switch-tool-server"
+description = "Allows switch_tool_server."
+commands.allow = ["switch_tool_server"]
+
+[[permission]]
+identifier = "allow-project-tools"
+description = "Allows project_tools."
+commands.allow = ["project_tools"]
+
+[[permission]]
+identifier = "allow-use-tool"
+description = "Allows use_tool."
+commands.allow = ["use_tool"]

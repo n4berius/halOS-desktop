@@ -12,6 +12,7 @@ mod manage;
 #[cfg(desktop)]
 mod notify;
 mod server;
+mod tools;
 mod view;
 
 use std::sync::Arc;
@@ -21,6 +22,9 @@ use tauri::{Manager, Url, Wry, plugin::TauriPlugin};
 /// Opens the window and runs until it is closed.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Tool servers are reached with the system's certificates. halOS's own connection names its
+    // provider itself.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let builder = tauri::Builder::default().plugin(own_pages_only());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_halos_android::init());
@@ -64,6 +68,12 @@ pub fn run() {
             commands::project,
             commands::save_project,
             commands::delete_project,
+            tools::tool_servers,
+            tools::add_tool_server,
+            tools::remove_tool_server,
+            tools::switch_tool_server,
+            tools::project_tools,
+            tools::use_tool,
             commands::send,
             commands::stop,
             commands::wake,
@@ -128,6 +138,12 @@ mod tests {
                 "allow-project",
                 "allow-save-project",
                 "allow-delete-project",
+                "allow-tool-servers",
+                "allow-add-tool-server",
+                "allow-remove-tool-server",
+                "allow-switch-tool-server",
+                "allow-project-tools",
+                "allow-use-tool",
                 "allow-send",
                 "allow-stop",
                 "allow-wake",
