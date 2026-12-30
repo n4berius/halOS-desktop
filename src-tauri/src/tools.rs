@@ -64,13 +64,38 @@ fn write(handle: &AppHandle, kept: &Kept) -> Result<(), Problem> {
 async fn connect(
     url: &str,
 ) -> Result<rmcp::service::RunningService<rmcp::RoleClient, ()>, Problem> {
-    let transport = StreamableHttpClientTransport::from_config(
+    let transport = StreamableHttpClientTransport::with_client(
+        http()?,
         StreamableHttpClientTransportConfig::with_uri(url),
     );
     tokio::time::timeout(Duration::from_secs(20), ().serve(transport))
         .await
         .map_err(|_| no("it didn't answer"))?
         .map_err(no)
+}
+
+/// The client for tool servers. On Android the usual one would check certificates through a part
+/// of Android that would have to be set up first, so it is given Android's list of authorities.
+fn http() -> Result<reqwest::Client, Problem> {
+    let builder = reqwest::Client::builder();
+    #[cfg(target_os = "android")]
+    let builder = builder.tls_certs_only(authorities());
+    builder.build().map_err(no)
+}
+
+/// The authorities Android ships. Android 14 and later keep them in the first of these folders.
+#[cfg(target_os = "android")]
+fn authorities() -> Vec<reqwest::Certificate> {
+    [
+        "/apex/com.android.conscrypt/cacerts",
+        "/system/etc/security/cacerts",
+    ]
+    .iter()
+    .find_map(|dir| fs::read_dir(dir).ok())
+    .into_iter()
+    .flatten()
+    .filter_map(|entry| reqwest::Certificate::from_pem(&fs::read(entry.ok()?.path()).ok()?).ok())
+    .collect()
 }
 
 async fn list(url: &str) -> Result<Vec<rmcp::model::Tool>, Problem> {
