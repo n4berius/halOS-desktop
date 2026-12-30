@@ -18,7 +18,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you commit: commit messages, chec
 | `src/` | the window's page |
 | `src-tauri/` | the Rust app. `src/lib.rs` is the app on every platform |
 | `src-tauri/capabilities/`, `src-tauri/permissions/` | what the page may ask the app to do |
-| `plugins/android/` | what needs Android itself: its key store, the local network question, the QR scanner |
+| `plugins/android/` | what needs Android itself: its key store, the local network question, the QR scanner, the screen for Manage halOS and the alerts' notifications |
 | `packaging/flatpak/` | the Flatpak, made from the `.deb` |
 | `tests/` | the look at the window, at the packages, and at the app on an Android emulator |
 | `docs/images/icon.svg` | the logo, copied from halOS |

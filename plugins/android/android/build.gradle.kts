@@ -28,5 +28,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.6.0")
     // Reads QR codes. Apache 2.0, and nothing of it talks to anyone.
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // Looks at halOS's alerts now and then. Apache 2.0.
+    implementation("androidx.work:work-runtime:2.10.0")
     implementation(project(":tauri-android"))
 }
