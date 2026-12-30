@@ -100,6 +100,9 @@ const api = async (path, body) => {
 await api('/setup', { password: 'a password for the test' })
 const { code } = await api('/apps/code', { manage: true })
 
+// A slow emulator now and then says that its own home screen isn't responding, over the app.
+shell('settings', 'put', 'global', 'hide_error_dialogs', '1')
+
 let run = await start()
 // The first frames take a while on an emulator.
 await sleep(3000)
