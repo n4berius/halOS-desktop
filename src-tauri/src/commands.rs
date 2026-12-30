@@ -220,7 +220,18 @@ async fn watch_alerts(_handle: &AppHandle, _app: &App, _on: bool) {
 pub async fn status(handle: AppHandle, app: State<'_, App>) -> Result<Value, Problem> {
     let server = app.paired().await?;
     let mut me = server.ask(Method::GET, "/app/me", None).await?;
-    me["running"] = json!(server.ask(Method::GET, "/v1/models", None).await.is_ok());
+    let models = server.ask(Method::GET, "/v1/models", None).await;
+    me["running"] = json!(models.is_ok());
+    // How much the model holds at once, in tokens. Engines say it in one of these places.
+    if let Ok(models) = models {
+        let first = &models["data"][0];
+        me["context"] = json!(
+            first["context_length"]
+                .as_u64()
+                .or_else(|| first["max_model_len"].as_u64())
+                .or_else(|| first["meta"]["n_ctx"].as_u64())
+        );
+    }
     watch_alerts(
         &handle,
         &app,
@@ -341,6 +352,7 @@ pub async fn send(
     id: String,
     chat: String,
     messages: Option<Vec<Value>>,
+    tools: Option<Vec<Value>>,
     to: Channel<Piece>,
 ) -> Result<(), Problem> {
     an_id(&id)?;
@@ -355,12 +367,16 @@ pub async fn send(
     let task = spawn(async move {
         // With switching on, a name that halOS doesn't know means the model that is loaded.
         let body = messages.map(|messages| {
-            json!({
+            let mut body = json!({
                 "model": "halos",
                 "messages": messages,
                 "stream": true,
                 "stream_options": { "include_usage": true },
-            })
+            });
+            if let Some(tools) = tools.filter(|t| !t.is_empty()) {
+                body["tools"] = tools.into();
+            }
+            body
         });
         let done = server
             .reply(body.as_ref(), &name, &wake, |event| {

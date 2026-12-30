@@ -4,13 +4,22 @@ import { Fragment } from 'preact'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks'
 import { api, type Message, type ProjectName, type SavedChat, type Status, type Where } from '../api'
 import { Markdown } from '../markdown'
-import { answer, preamble } from '../talk'
+import { newId } from '../id'
+import { answer, preamble, type Call, type Tools } from '../talk'
 import { Ask, Copy, Logo } from '../ui'
 import { ProjectPage } from './project'
 
-interface Open { id: string; list: Message[]; project?: string; stop?: () => void }
+interface Open {
+  id: string
+  list: Message[]
+  project?: string
+  stop?: () => void
+  /** A tool that waits for the person's yes. */
+  waits?: { call: Call; answer: (yes: boolean) => void }
+  /** Tools they allowed for the rest of this chat. */
+  allowed?: Set<string>
+}
 const fresh = (project?: string): Open => ({ id: '', list: [], project })
-const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
 const titleOf = (list: Message[]) => (list[0]?.text.replace(/\s+/g, ' ') || 'A picture').slice(0, 80)
 
 export function Chat({ server, signOut }: { server: Where; signOut: () => Promise<void> }) {
@@ -89,23 +98,35 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
     const asked = [...chat.list]
     // The project as it is now, so that a change made on another device counts.
     let system = ''
+    let tools: Tools | undefined
     if (chat.project && !taken && projects?.some((p) => p.id === chat.project)) {
       try {
         system = preamble(await api.project(chat.project))
+        const offered = await api.projectTools(chat.project)
+        if (offered.length) {
+          tools = {
+            offered,
+            may: (call) => chat.allowed?.has(call.tool.server + '/' + call.tool.name) ? Promise.resolve(true) : new Promise<boolean>((yes) => {
+              chat.waits = { call, answer: (ok) => { chat.waits = undefined; redraw(0); yes(ok) } }
+              redraw(0)
+            }),
+          }
+        }
       } catch (e) {
-        setError('Not sent, because the project couldn’t be read. ' + (e as Error).message)
+        setError('Not sent. ' + (e as Error).message)
         return redraw(0)
       }
     }
     // The question is kept before the reply, so that the chat is there if the app closes.
     const question = taken ? undefined : keep({ id: chat.id, list: asked })
     chat.list.push(me)
-    const running = answer(taken ? null : asked, { id: taken ?? newId(), chat: chat.id }, me, redraw as () => void, system)
-    chat.stop = running.stop
+    const running = answer(taken ? null : asked, { id: taken ?? newId(), chat: chat.id }, me, redraw as () => void, system, tools)
+    chat.stop = () => { chat.waits?.answer(false); running.stop() }
     redraw(0)
     await running.done
     await question
     chat.stop = undefined
+    chat.waits = undefined
     // halOS's web page may have taken the reply up and saved it first.
     if (me.error) {
       const saved = await api.chat(chat.id).then((c) => c.messages, () => [])
@@ -203,7 +224,7 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
           <div class="column">
             {!now.list.length && project && status && (
               <ProjectPage
-                key={project.id} id={project.id} owner={status.user.name}
+                key={project.id} id={project.id} owner={status.user.name} context={status.context}
                 chats={chats.filter((c) => c.project === project.id)} show={show}
                 changed={() => api.projects().then(setProjects, () => {})}
                 deleted={() => { startNew(); api.projects().then(setProjects, () => {}) }}
@@ -215,7 +236,11 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
               : (
                 <div key={i} class="it">
                   {m.thinking && <details><summary class="mut">Thinking</summary><div class="mut pre">{m.thinking}</div></details>}
-                  {m.text ? <Markdown text={m.text} /> : busy && i === now.list.length - 1 && <p class="mut">Writing</p>}
+                  {m.tools?.map((t, n) => (
+                    <details key={n}><summary class="mut">Used {t.name}{t.server && ' from ' + t.server}</summary><div class="mut pre">{t.args + '\n\n' + t.result}</div></details>
+                  ))}
+                  {m.text ? <Markdown text={m.text} /> : busy && i === now.list.length - 1 && !now.waits && <p class="mut">Writing</p>}
+                  {now.waits && i === now.list.length - 1 && <Allow chat={now} />}
                   {m.error && <p class="err">{m.error}</p>}
                   {m.stopped && <p class="mut">Stopped.</p>}
                   {m.cut && <p class="mut">The reply reached its longest length.</p>}
@@ -261,5 +286,21 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
         </Ask>
       )}
     </div>
+  )
+}
+
+/** The model asks to run a tool. Nothing runs without a yes. */
+function Allow({ chat }: { chat: Open }) {
+  const { call, answer } = chat.waits!
+  return (
+    <section class="card" role="alertdialog" aria-label="Allow a tool?">
+      <h3>Run {call.tool.name} from {call.tool.serverName}?</h3>
+      <div class="mut pre">{call.args}</div>
+      <div class="row wrap end">
+        <button type="button" class="b" onClick={() => answer(false)}>Don’t run it</button>
+        <button type="button" class="b" onClick={() => { (chat.allowed ??= new Set()).add(call.tool.server + '/' + call.tool.name); answer(true) }}>Always in this chat</button>
+        <button type="button" class="b p" onClick={() => answer(true)}>Run once</button>
+      </div>
+    </section>
   )
 }
