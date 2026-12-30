@@ -3,6 +3,7 @@ package io.github.n4berius.halos.android
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -24,6 +25,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -68,6 +70,13 @@ class ManageActivity : AppCompatActivity() {
         if (address == null || !address.startsWith("http://127.0.0.1:")) return finish()
         val own = Uri.parse(address).authority
 
+        // As the page itself does, follow the phone's light or dark look.
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val dark = night == Configuration.UI_MODE_NIGHT_YES
+        val paper = Color.parseColor(if (dark) "#161615" else "#fcfcfa")
+        val ink = Color.parseColor(if (dark) "#ecebe6" else "#1c1c1a")
+        val link = Color.parseColor(if (dark) "#8fa8ff" else "#1f4bd8")
+
         val density = resources.displayMetrics.density
         fun dp(n: Int) = (n * density).toInt()
         val bar = LinearLayout(this).apply {
@@ -79,7 +88,7 @@ class ManageActivity : AppCompatActivity() {
             textSize = 16f
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), 0, dp(12), 0)
-            setTextColor(Color.parseColor("#1f4bd8"))
+            setTextColor(link)
             isClickable = true
             isFocusable = true
             setOnClickListener { finish() }
@@ -87,6 +96,7 @@ class ManageActivity : AppCompatActivity() {
         bar.addView(TextView(this).apply {
             text = intent.getStringExtra("title")
             gravity = Gravity.END
+            setTextColor(ink)
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
 
         web = WebView(this)
@@ -125,11 +135,16 @@ class ManageActivity : AppCompatActivity() {
 
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#fcfcfa"))
+            setBackgroundColor(paper)
             addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         setContentView(page)
+        // The clock and battery, dark on light and light on dark.
+        WindowCompat.getInsetsController(window, page).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
         ViewCompat.setOnApplyWindowInsetsListener(page) { view, insets ->
             val room = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or
