@@ -42,7 +42,15 @@ function screen() {
 /** Taps Android's own button with these words, such as in a permission question. */
 async function tap(words) {
   const at = await eventually(`a button “${words.source}”`, () => {
-    for (const node of screen().match(/<node [^>]*>/g) ?? []) {
+    let shown = screen()
+    // A slow emulator's home screen now and then stops responding, and its question lies over ours.
+    const stuck = /<node [^>]*text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(shown)
+    if (stuck && shown.includes('responding')) {
+      const [a, b, c, d] = stuck.slice(1).map(Number)
+      shell('input', 'tap', String((a + c) / 2), String((b + d) / 2))
+      shown = screen()
+    }
+    for (const node of shown.match(/<node [^>]*>/g) ?? []) {
       const text = /text="([^"]*)"/.exec(node)?.[1]
       const bounds = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node)
       if (text && words.test(text) && bounds) {
