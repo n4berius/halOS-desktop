@@ -190,7 +190,7 @@ if ((await fetch(`${HALOS}/api/projects`, { headers: { cookie } })).ok) {
   const addServer = async (name, url) => {
     await run("[...document.querySelectorAll('section.card')].find((s) => s.querySelector('h3')?.textContent === 'Tools').querySelector('button').click()")
     await type(run, 'dialog input[aria-label=Name]', name)
-    await type(run, 'dialog input[aria-label=Address]', url)
+    await type(run, 'dialog input[aria-label="Address or program"]', url)
     await run("[...document.querySelectorAll('dialog button')].find((b) => b.textContent === 'Add').click()")
   }
   await addServer('Bell', 'http://10.0.2.2:8765/mcp')
@@ -203,6 +203,17 @@ if ((await fetch(`${HALOS}/api/projects`, { headers: { cookie } })).ok) {
   assert.ok(!/certificate|issuer/i.test(said), said)
   await click(run, 'Cancel')
   tools.close()
+  // A skill from a .md file, which Android has to let through its picker.
+  writeFileSync(`${out}/phone-skill.md`, '---\nname: bells\ndescription: How to ring the bell.\n---\nRing it twice.\n')
+  adb('push', `${out}/phone-skill.md`, '/sdcard/Download/phone-skill.md')
+  shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Download/phone-skill.md')
+  await tap(/^Add skill$/)
+  await sleep(3000)
+  picture('11-skill-picker')
+  await tap(/^phone-skill\.md$/)
+  await says(run, 'How to ring the bell.')
+  assert.equal(await run('return document.documentElement.scrollWidth <= innerWidth'), true, 'scrolls sideways')
+  picture('12-skill')
 } else console.log('This halOS has no projects: not tried.')
 
 // halOS's alerts become notifications. What was there at the first look counts as seen, so forget
