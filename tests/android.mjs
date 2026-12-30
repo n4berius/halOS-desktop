@@ -139,6 +139,31 @@ if (apps.some((app) => app.manage)) {
   await eventually('the chat again', () => !screen().includes('‹ Chat'))
 } else console.log('This halOS has no "Manage halOS": not tried.')
 
+// A project, and a file from the phone for it, picked in Android's own screen.
+if ((await fetch(`${HALOS}/api/projects`, { headers: { cookie } })).ok) {
+  writeFileSync(`${out}/phone-notes.txt`, 'The server is in the hall.\n')
+  adb('push', `${out}/phone-notes.txt`, '/sdcard/Download/phone-notes.txt')
+  shell('am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Download/phone-notes.txt')
+  await click(run, '+ New project')
+  await type(run, 'dialog input', 'Home server')
+  await click(run, 'Create')
+  await eventually('the project', () => run("return !!document.querySelector('.pick')"))
+  await sleep(1000)
+  assert.equal(await run('return document.documentElement.scrollWidth <= innerWidth'), true, 'scrolls sideways')
+  picture('7-project')
+  await tap(/^Add$/)
+  await sleep(3000)
+  picture('8-picker')
+  await tap(/^phone-notes\.txt$/)
+  await says(run, 'phone-notes.txt')
+  await eventually('the file on halOS', async () => {
+    const [{ id }] = await (await fetch(`${HALOS}/api/projects`, { headers: { cookie } })).json()
+    const project = await (await fetch(`${HALOS}/api/projects/${id}`, { headers: { cookie } })).json()
+    return project.files[0]?.text === 'The server is in the hall.\n'
+  })
+  picture('9-file')
+} else console.log('This halOS has no projects: not tried.')
+
 // halOS's alerts become notifications. What was there at the first look counts as seen, so forget
 // that, start the app again, and they are new.
 const list = await (await fetch(`${HALOS}/api/apps`, { headers: { cookie } })).json()
