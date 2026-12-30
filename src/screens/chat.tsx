@@ -294,12 +294,12 @@ function Allow({ chat }: { chat: Open }) {
   const { call, answer } = chat.waits!
   return (
     <section class="card" role="alertdialog" aria-label="Allow a tool?">
-      <h3>Run {call.tool.name} from {call.tool.serverName}?</h3>
-      <div class="mut pre">{call.args}</div>
+      <h3>{call.tool.skill ? 'Read the skill ' + call.tool.serverName + '?' : 'Run ' + call.tool.name + ' from ' + call.tool.serverName + '?'}</h3>
+      {!call.tool.skill && <div class="mut pre">{call.args}</div>}
       <div class="row wrap end">
-        <button type="button" class="b" onClick={() => answer(false)}>Don’t run it</button>
+        <button type="button" class="b" onClick={() => answer(false)}>{call.tool.skill ? 'Don’t' : 'Don’t run it'}</button>
         <button type="button" class="b" onClick={() => { (chat.allowed ??= new Set()).add(call.tool.server + '/' + call.tool.name); answer(true) }}>Always in this chat</button>
-        <button type="button" class="b p" onClick={() => answer(true)}>Run once</button>
+        <button type="button" class="b p" onClick={() => answer(true)}>{call.tool.skill ? 'Read once' : 'Run once'}</button>
       </div>
     </section>
   )

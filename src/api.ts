@@ -14,9 +14,13 @@ export interface Status {
   /** How many tokens the running model holds at once. Not every engine says. */
   context?: number | null
 }
-export interface ToolServers { servers: { id: string; name: string; url: string }[]; on: Record<string, string[]> }
-/** A tool of a server that the project has on. */
-export interface Offered { server: string; serverName: string; name: string; description?: string; parameters: unknown }
+export interface ToolServers {
+  servers: { id: string; name: string; url: string; command: string }[]
+  skills: { id: string; name: string; description: string }[]
+  on: Record<string, string[]>
+}
+/** A tool of a server that the project has on, or one of its skills to read. */
+export interface Offered { server: string; serverName: string; name: string; description?: string; parameters: unknown; skill?: boolean }
 export interface SavedChat { id: string; title: string; updated: number; project?: string }
 export interface ProjectName { id: string; name: string; updated: number }
 /** Instructions and text files that go with every chat of the project. halOS keeps them. */
@@ -72,7 +76,8 @@ export const api = {
   removeProject: (id: string) => ask<void>('delete_project', { id }),
   /** No messages: takes up a reply that halOS went on writing. */
   toolServers: () => ask<ToolServers>('tool_servers'),
-  addToolServer: (id: string, name: string, url: string) => ask<void>('add_tool_server', { id, name, url }),
+  addToolServer: (id: string, name: string, at: string) => ask<void>('add_tool_server', { id, name, at }),
+  addSkill: (id: string, file: string, text: string) => ask<void>('add_skill', { id, file, text }),
   removeToolServer: (id: string) => ask<void>('remove_tool_server', { id }),
   switchToolServer: (project: string, id: string, on: boolean) => ask<void>('switch_tool_server', { project, id, on }),
   projectTools: (project: string) => ask<Offered[]>('project_tools', { project }),
