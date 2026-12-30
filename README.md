@@ -43,7 +43,7 @@ The first line lets Flatpak fetch what the app runs on. The app is then in your 
 
 ## Projects
 
-A project keeps instructions and text files that go with each chat in it. halOS stores them, so your computer and phone show the same ones. You need halOS 0.3.1 or newer; with an older one the app shows no projects.
+A project keeps instructions and text files that go with each chat in it. halOS stores them, so your computer and phone show the same ones. You need a halOS newer than 0.3.1; with an older one the app shows no projects.
 
 ## Notifications
 
