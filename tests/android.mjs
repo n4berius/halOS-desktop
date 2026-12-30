@@ -145,7 +145,7 @@ const list = await (await fetch(`${HALOS}/api/apps`, { headers: { cookie } })).j
 if (list.some((app) => app.manage)) {
   const seen = 'shared_prefs/halos-alerts.xml'
   await eventually('the first look at the alerts', () => shell('run-as', APP, 'cat', seen).includes('name="seen"'))
-  shell('run-as', APP, 'sed', '-i', '/name="seen"/d', seen)
+  shell('run-as', APP, 'sed', '-i', '/name=.seen./d', seen) // no quotes: adb's shell would eat them
   shell('am', 'force-stop', APP)
   run = await start()
   await eventually('a notification', () => /pkg=io\.github\.n4berius\.halos /.test(shell('dumpsys', 'notification', '--noredact')), 90)

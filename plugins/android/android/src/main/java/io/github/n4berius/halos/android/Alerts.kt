@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.Data
@@ -60,6 +61,7 @@ class AlertsWorker(context: Context, params: WorkerParameters) : Worker(context,
             synchronized(AlertsWorker::class.java) { look() }
         } catch (e: Exception) {
             // Not at home, halOS is off, or it is older: the next look will do.
+            Log.i("halOS", "No look at the alerts: ${e.message}")
         }
         return Result.success()
     }
@@ -81,7 +83,10 @@ class AlertsWorker(context: Context, params: WorkerParameters) : Worker(context,
         get.setRequestProperty("Authorization", "Bearer " + server.getString("token"))
         if (get.responseCode != 200) return
         val answer = get.inputStream.bufferedReader().use { it.readText() }
-        show(fresh(fingerprint, JSONObject(answer).getJSONArray("alerts")))
+        val alerts = JSONObject(answer).getJSONArray("alerts")
+        val new = fresh(fingerprint, alerts)
+        Log.i("halOS", "${alerts.length()} alerts, ${new.size} to show")
+        show(new)
     }
 
     /**
