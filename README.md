@@ -39,13 +39,13 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 flatpak install --user ./halos-desktop-0.0.1-x86_64.flatpak
 ```
 
-The first line lets Flatpak fetch what the app runs on. The app is then in your list of apps as **halOS Desktop**. It doesn't update itself.
+The first line lets Flatpak fetch what the app runs on. The app is then in your list of apps as **halOS Desktop**. It doesn't update itself. So that tool server programs can work, the Flatpak may run programs on your computer: its sandbox does not hold it back. To take that away, remove `org.freedesktop.Flatpak` under Session Bus, Talks in Flatseal; program tools then stop working.
 
 ## Projects
 
 A project keeps instructions and text files that go with each chat in it. halOS stores them, so your computer and phone show the same ones. You need a halOS newer than 0.3.1; with an older one the app shows no projects.
 
-A project can switch on tool servers (MCP) and skills that you add. A server is an address, or on a computer a program that the app runs for you, after it asked. A skill is a text file of instructions, such as a `SKILL.md`, that the model reads when it needs it; scripts beside it are not run. All of this stays on the device where you added it, and the model asks before it uses one. The Flatpak can't run programs.
+A project can switch on tool servers (MCP) and skills that you add. A server is an address, or on a computer a program that the app runs for you, after it asked. A skill is a text file of instructions, such as a `SKILL.md`, that the model reads when it needs it; scripts beside it are not run. All of this stays on the device where you added it, and the model asks before it uses one.
 
 ## Notifications
 

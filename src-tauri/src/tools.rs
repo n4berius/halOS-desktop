@@ -106,7 +106,17 @@ async fn connect(server: &Server) -> Result<Client, Problem> {
         let program = words
             .next()
             .ok_or_else(|| no("there is no program to start"))?;
-        let mut command = tokio::process::Command::new(program);
+        let mut command = if flatpak() {
+            // The programs are the computer's, not the Flatpak's. --watch-bus ends it with us.
+            let mut command = tokio::process::Command::new("flatpak-spawn");
+            command
+                .args(["--host", "--watch-bus", "--"])
+                .arg(program)
+                .current_dir(std::env::var_os("HOME").unwrap_or_else(|| "/".into()));
+            command
+        } else {
+            tokio::process::Command::new(program)
+        };
         // What it writes about itself isn't for the model.
         command
             .args(words)
@@ -211,15 +221,28 @@ pub async fn add_tool_server(
     write(&handle, &kept)
 }
 
+/// Whether the app is the Flatpak, which was given the right to start the computer's programs.
+#[cfg(desktop)]
+fn flatpak() -> bool {
+    Path::new("/.flatpak-info").exists()
+}
+
+/// The person can take that right away again, with Flatseal for one.
+#[cfg(desktop)]
+fn may_run(info: &str) -> bool {
+    info.lines()
+        .any(|l| l.trim() == "org.freedesktop.Flatpak=talk")
+}
+
 /// Asked by the app itself, not by its page: nothing on the page can have a program run that the
 /// person didn't see here.
 #[cfg(desktop)]
 fn allow_program(handle: &AppHandle, command: &str) -> Result<(), Problem> {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-    if Path::new("/.flatpak-info").exists() {
+    if flatpak() && !std::fs::read_to_string("/.flatpak-info").is_ok_and(|i| may_run(&i)) {
         return Err(Failed::new(
-            "The Flatpak can't run programs on your computer. Use a server's address instead.",
+            "Running programs is switched off for this Flatpak. To switch it on in Flatseal, add org.freedesktop.Flatpak under Session Bus, Talks.",
         )
         .into());
     }
@@ -440,6 +463,18 @@ mod tests {
             about("tea.md", "# How to make tea\n\nBoil."),
             ("tea".into(), "How to make tea".into())
         );
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn a_flatpak_that_lost_the_right_to_run_programs_is_noticed() {
+        assert!(may_run(
+            "[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n"
+        ));
+        assert!(!may_run(
+            "[Session Bus Policy]\norg.freedesktop.Flatpak=none\n"
+        ));
+        assert!(!may_run("[Application]\n"));
     }
 
     #[test]
