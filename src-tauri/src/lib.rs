@@ -8,6 +8,8 @@ mod commands;
 #[cfg(desktop)]
 mod desktop;
 mod keys;
+#[cfg(desktop)]
+mod notify;
 mod server;
 
 use std::sync::Arc;
@@ -39,6 +41,11 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             let (store, device) = (Arc::new(file), String::from("A phone"));
             app.manage(commands::App::new(store, device));
+            #[cfg(desktop)]
+            notify::start(
+                app.handle().clone(),
+                app.path().app_data_dir()?.join("alerts.json"),
+            );
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

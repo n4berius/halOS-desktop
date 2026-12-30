@@ -30,6 +30,8 @@ tauri-plugin-halos-android = { path = "../plugins/android" }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 gethostname = "1"
+# Notifications. "d" is its D-Bus library that the key store uses too.
+notify-rust = { version = "4.19", default-features = false, features = ["d"] }
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service"] }
 
 # For the key store on Linux: encrypt what goes over D-Bus. Asked for here, because keyring's own

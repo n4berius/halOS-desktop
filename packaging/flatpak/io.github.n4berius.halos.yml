@@ -15,6 +15,8 @@ finish-args:
   - --device=dri
   # The system's key store, where the pairing is kept.
   - --talk-name=org.freedesktop.secrets
+  # To show halOS's alerts as notifications.
+  - --talk-name=org.freedesktop.Notifications
   # To find a name such as halos.local, which a Flatpak can't do by itself.
   - --system-talk-name=org.freedesktop.Avahi
 modules:
