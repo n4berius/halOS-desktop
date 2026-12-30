@@ -22,7 +22,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: n4berius/halOS
-          ref: claude/project-thread-k67eql # FOR NOW: until halOS has the alerts and "manage halOS"
           path: halos
           persist-credentials: false
       - name: Rust
