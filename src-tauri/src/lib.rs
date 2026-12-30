@@ -9,6 +9,8 @@ mod commands;
 mod desktop;
 mod keys;
 mod manage;
+#[cfg(desktop)]
+mod notify;
 mod server;
 mod view;
 
@@ -41,6 +43,11 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             let (store, device) = (Arc::new(file), String::from("A phone"));
             app.manage(commands::App::new(store, device));
+            #[cfg(desktop)]
+            notify::start(
+                app.handle().clone(),
+                app.path().app_data_dir()?.join("alerts.json"),
+            );
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

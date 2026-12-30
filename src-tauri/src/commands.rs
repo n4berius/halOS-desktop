@@ -38,6 +38,16 @@ impl App {
         }
     }
 
+    /// The server in use, if the window already asked for it. Never reads the key store, which
+    /// may ask the person to unlock it.
+    #[cfg(desktop)]
+    pub(crate) fn known(&self) -> Option<Server> {
+        self.server
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
     fn set(&self, server: Option<Server>) {
         *self.server.lock().unwrap_or_else(|e| e.into_inner()) = server;
     }

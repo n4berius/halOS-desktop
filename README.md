@@ -41,6 +41,10 @@ flatpak install --user ./halos-desktop-0.0.1-x86_64.flatpak
 
 The first line lets Flatpak fetch what the app runs on. The app is then in your list of apps as **halOS Desktop**. It doesn't update itself.
 
+## Notifications
+
+On a computer the app shows halOS's alerts as notifications while it is open. You need halOS 0.2.9 or newer, an admin account, and **Manage halOS** switched on for the app under **Connect an app** on the halOS web page.
+
 ## Build it yourself
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the steps.
