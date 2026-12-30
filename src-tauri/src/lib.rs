@@ -8,9 +8,11 @@ mod commands;
 #[cfg(desktop)]
 mod desktop;
 mod keys;
+mod manage;
 #[cfg(desktop)]
 mod notify;
 mod server;
+mod view;
 
 use std::sync::Arc;
 
@@ -52,6 +54,7 @@ pub fn run() {
             commands::paired,
             commands::pair,
             commands::unpair,
+            commands::manage,
             commands::status,
             commands::chats,
             commands::chat,
@@ -68,7 +71,10 @@ pub fn run() {
 /// not where the window goes.
 fn own_pages_only() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::new("own-pages")
-        .on_navigation(|_, url| is_own_page(url))
+        .on_navigation(|webview, url| match webview.label() {
+            view::LABEL => view::stays(webview.app_handle(), url),
+            _ => is_own_page(url),
+        })
         .build()
 }
 
@@ -106,6 +112,7 @@ mod tests {
                 "allow-paired",
                 "allow-pair",
                 "allow-unpair",
+                "allow-manage",
                 "allow-status",
                 "allow-chats",
                 "allow-chat",

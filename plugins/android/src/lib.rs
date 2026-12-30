@@ -49,6 +49,17 @@ impl<R: Runtime> Android<R> {
             .map_err(|e| e.to_string())
     }
 
+    /// Shows halOS's web page from `address`, which is on this phone, in a screen of its own.
+    pub fn open_page(&self, address: &str, title: &str) -> Result<(), String> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>(
+                "openPage",
+                json!({ "address": address, "title": title }),
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     /// Android 17 asks the person before an app may reach machines in their network. Shows that
     /// question if it has to, and says what the answer is.
     pub async fn local_network(&self) -> Result<bool, String> {

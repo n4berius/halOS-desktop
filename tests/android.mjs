@@ -98,7 +98,10 @@ const api = async (path, body) => {
   return answer.json()
 }
 await api('/setup', { password: 'a password for the test' })
-const { code } = await api('/apps/code', {})
+const { code } = await api('/apps/code', { manage: true })
+
+// A slow emulator now and then says that its own home screen isn't responding, over the app.
+shell('settings', 'put', 'global', 'hide_error_dialogs', '1')
 
 let run = await start()
 // The first frames take a while on an emulator.
@@ -122,6 +125,17 @@ await click(run, 'Connect')
 await allowNetwork()
 await says(run, 'Signed in as')
 picture('3-chat')
+
+// halOS's own page, in a screen of its own. halOS before 0.2.9 has no switch for that.
+const apps = await (await fetch(`${HALOS}/api/apps`, { headers: { cookie } })).json()
+if (apps.some((app) => app.manage)) {
+  await eventually('Manage halOS', () => run("return [...document.querySelectorAll('button')].some((b) => b.textContent === 'Manage halOS')"))
+  await click(run, 'Manage halOS')
+  await eventually('halOS’s page', () => /text="(Overview|Choose a model)"/.test(screen()))
+  picture('3b-manage')
+  shell('input', 'keyevent', 'KEYCODE_BACK')
+  await eventually('the chat again', () => !screen().includes('‹ Chat'))
+} else console.log('This halOS has no "Manage halOS": not tried.')
 
 // The keyboard doesn't cover the message box.
 const box = () => run("return Math.round(document.querySelector('textarea').getBoundingClientRect().bottom) + ' of ' + innerHeight")

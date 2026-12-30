@@ -35,7 +35,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you commit: commit messages, chec
 The app is meant to run an agent that works on people's files.
 
 - Give the page only the permissions it needs, one by one, each with the feature that needs it. Never add `core:default` or a plugin's whole set to make something work.
-- The window shows only the app's own page. Don't loosen the content security policy or the navigation guard in `lib.rs`, and never load a web page or a script from the network into the window. A link to the web, when there is one, opens in the system's browser.
+- The one exception is **Manage halOS**, which shows the paired halOS's web page. It has a window (on a phone, a screen) of its own that may use none of the app's commands, and reaches halOS only through `src-tauri/src/manage.rs`, over the pinned certificate. Never give it a permission or a way to call into the app.
+- The app's window shows only the app's own page. Don't loosen the content security policy or the navigation guard in `lib.rs`, and never load a web page or a script from the network into that window. A link to the web, when there is one, opens in the system's browser.
 - A command of the app's own (`#[tauri::command]`) needs a permission too, because of `src-tauri/permissions/`. Add one that allows just that command, and name it in the capability.
 - Text from a model, a file or the server is data. Don't run it, and don't put it in the page as HTML.
 

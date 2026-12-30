@@ -9,6 +9,8 @@ export interface Status {
   /** The model's name. None: no model was chosen. */
   model: string | null
   running: boolean
+  /** This app may open halOS's web page. halOS before 0.2.9 doesn't say. */
+  manage?: boolean
 }
 export interface SavedChat { id: string; title: string; updated: number }
 /** A message as halOS keeps it, the same as its web page writes. */
@@ -43,6 +45,8 @@ export const api = {
   paired: () => ask<Where | null>('paired'),
   pair: (address: string, code: string) => ask<void>('pair', { address, code }),
   unpair: () => ask<void>('unpair'),
+  /** halOS's own web page, in a window or screen of its own. */
+  manage: () => ask<void>('manage'),
   /** Only on a phone. No text: the person went back. */
   scan: () => invoke<{ text?: string }>('plugin:halos-android|scan'),
   status: () => ask<Status>('status'),

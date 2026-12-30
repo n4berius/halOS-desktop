@@ -1,6 +1,7 @@
 package io.github.n4berius.halos.android
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -28,6 +29,12 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+@InvokeArg
+class PageArgs {
+    lateinit var address: String
+    lateinit var title: String
+}
 
 @InvokeArg
 class TextArgs {
@@ -121,6 +128,17 @@ class HalosPlugin(private val activity: Activity) : Plugin(activity) {
     fun localNetworkAnswered(invoke: Invoke) {
         val granted = getPermissionState(LOCAL_NETWORK) == PermissionState.GRANTED
         invoke.resolve(JSObject().apply { put("granted", granted) })
+    }
+
+    @Command
+    fun openPage(invoke: Invoke) {
+        val page = invoke.parseArgs(PageArgs::class.java)
+        activity.startActivity(
+            Intent(activity, ManageActivity::class.java)
+                .putExtra("address", page.address)
+                .putExtra("title", page.title)
+        )
+        invoke.resolve()
     }
 
     @Command

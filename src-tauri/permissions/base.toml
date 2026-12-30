@@ -50,3 +50,8 @@ commands.allow = ["send"]
 identifier = "allow-stop"
 description = "Allows stop."
 commands.allow = ["stop"]
+
+[[permission]]
+identifier = "allow-manage"
+description = "Allows manage."
+commands.allow = ["manage"]
