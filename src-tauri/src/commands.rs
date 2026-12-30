@@ -198,8 +198,10 @@ async fn watch_alerts(_handle: &AppHandle, _app: &App, _on: bool) {
     {
         let mut watching = _app.watching.lock().await;
         if *watching != Some(_on) {
-            crate::android::watch_alerts(_handle, _on).await;
             *watching = Some(_on);
+            // On its own: Android may ask the person first, and the answer to status can't wait.
+            let handle = _handle.clone();
+            spawn(async move { crate::android::watch_alerts(&handle, _on).await });
         }
     }
 }
