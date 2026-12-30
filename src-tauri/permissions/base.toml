@@ -115,3 +115,8 @@ commands.allow = ["project_tools"]
 identifier = "allow-use-tool"
 description = "Allows use_tool."
 commands.allow = ["use_tool"]
+
+[[permission]]
+identifier = "allow-add-skill"
+description = "Allows add_skill."
+commands.allow = ["add_skill"]

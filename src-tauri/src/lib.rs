@@ -26,6 +26,9 @@ pub fn run() {
     // provider itself.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let builder = tauri::Builder::default().plugin(own_pages_only());
+    // For the app's own questions. The page gets none of it.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_halos_android::init());
     builder
@@ -71,6 +74,7 @@ pub fn run() {
             tools::tool_servers,
             tools::add_tool_server,
             tools::remove_tool_server,
+            tools::add_skill,
             tools::switch_tool_server,
             tools::project_tools,
             tools::use_tool,
@@ -141,6 +145,7 @@ mod tests {
                 "allow-tool-servers",
                 "allow-add-tool-server",
                 "allow-remove-tool-server",
+                "allow-add-skill",
                 "allow-switch-tool-server",
                 "allow-project-tools",
                 "allow-use-tool",

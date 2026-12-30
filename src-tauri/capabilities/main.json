@@ -22,6 +22,7 @@
     "allow-tool-servers",
     "allow-add-tool-server",
     "allow-remove-tool-server",
+    "allow-add-skill",
     "allow-switch-tool-server",
     "allow-project-tools",
     "allow-use-tool",
