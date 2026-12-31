@@ -10,6 +10,7 @@ The app for [halOS](https://github.com/n4berius/halOS), the operating system tha
 
 - **Pairs with your halOS** by a one-time code from its web page: **Connect an app**, **halOS app**, **Pair an app**. The connection is encrypted, without setting up HTTPS.
 - **Chats** with the model that runs there. Your chats are kept on halOS, so they are the same as on its web page.
+- **Charts and tables** in replies. Ask for a chart and the model writes its numbers, which the app draws. halOS's web page shows them as text.
 
 - **Code Mode**, on a computer: the model works with the files of a folder you pick, and asks before it changes anything.
 
