@@ -20,9 +20,13 @@ export interface Tools {
   offered: Offered[]
   /** Asks the person. False: they said no. */
   may: (call: Call) => Promise<boolean>
+  /** Runs one, if it isn't a tool of a project. */
+  run?: (tool: Offered, args: unknown) => Promise<string>
+  /** How often the model may come back for more. */
+  rounds?: number
 }
 /** As the model knows a tool: two servers may have tools of one name. */
-const known = (t: Offered, i: number) => ('t' + i + '_' + t.name.replace(/[^A-Za-z0-9_-]/g, '_')).slice(0, 64)
+const known = (t: Offered, i: number) => t.server === 'code' ? t.name : ('t' + i + '_' + t.name.replace(/[^A-Za-z0-9_-]/g, '_')).slice(0, 64)
 /** A model that goes on asking for tools is stopped here. */
 const MOST_ROUNDS = 10
 
@@ -118,7 +122,7 @@ export function answer(list: Message[] | null, name: Named, reply: Message, chan
       const spoken = reply.text.length
       const asked = await turn(sent, id)
       if (over || !asked.length || !tools || !sent) return end()
-      if (round === MOST_ROUNDS) return end('The model kept asking for tools, so it was stopped.')
+      if (round === (tools.rounds ?? MOST_ROUNDS)) return end('The model kept asking for tools, so it was stopped.')
       const results: unknown[] = []
       for (const [n, c] of asked.entries()) {
         const tool = tools.offered.find((t, i) => known(t, i) === c.name)
@@ -129,7 +133,7 @@ export function answer(list: Message[] | null, name: Named, reply: Message, chan
           const args = JSON.parse(call.args)
           if (!(await tools.may({ ...call, tool }))) result = 'The person did not allow this.'
           else if (over) return
-          else result = await api.useTool(tool.server, tool.name, args)
+          else result = await (tools.run ? tools.run(tool, args) : api.useTool(tool.server, tool.name, args))
         } catch (e) {
           result = 'It failed: ' + (e as Error).message
         }

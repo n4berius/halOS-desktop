@@ -22,6 +22,8 @@ finish-args:
   # To start the tool server programs that the person added, which run on the computer itself.
   # This lets the app run anything there, so the sandbox no longer holds it back.
   - --talk-name=org.freedesktop.Flatpak
+  # Code Mode reads and changes the files of a folder that the person picks, under their home.
+  - --filesystem=home
 modules:
   - name: halos-desktop
     buildsystem: simple

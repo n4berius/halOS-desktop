@@ -11,7 +11,9 @@ The app for [halOS](https://github.com/n4berius/halOS), the operating system tha
 - **Pairs with your halOS** by a one-time code from its web page: **Connect an app**, **halOS app**, **Pair an app**. The connection is encrypted, without setting up HTTPS.
 - **Chats** with the model that runs there. Your chats are kept on halOS, so they are the same as on its web page.
 
-Still to come: changing the model and engine from the app (for admins), attaching files, and on a computer an agent that works with your files.
+- **Code Mode**, on a computer: the model works with the files of a folder you pick, and asks before it changes anything.
+
+Still to come: changing the model and engine from the app (for admins) and attaching files.
 
 The token that keeps you signed in goes into your system's key store. Where there is none, as on some small Linux desktops, it goes into a file that only your user can read.
 
@@ -39,13 +41,17 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 flatpak install --user ./halos-desktop-0.0.1-x86_64.flatpak
 ```
 
-The first line lets Flatpak fetch what the app runs on. The app is then in your list of apps as **halOS Desktop**. It doesn't update itself. So that tool server programs can work, the Flatpak may run programs on your computer: its sandbox does not hold it back. To take that away, remove `org.freedesktop.Flatpak` under Session Bus, Talks in Flatseal; program tools then stop working.
+The first line lets Flatpak fetch what the app runs on. The app is then in your list of apps as **halOS Desktop**. It doesn't update itself. So that Code Mode and tool server programs can work, the Flatpak may run programs on your computer and reach the files in your home folder: its sandbox does not hold it back. To stop it running programs, remove `org.freedesktop.Flatpak` under Session Bus, Talks in Flatseal; commands and program tools then stop working.
 
 ## Projects
 
 A project keeps instructions and text files that go with each chat in it. halOS stores them, so your computer and phone show the same ones. You need a halOS newer than 0.3.1; with an older one the app shows no projects.
 
 A project can switch on tool servers (MCP) and skills that you add. A server is an address, or on a computer a program that the app runs for you, after it asked. A skill is a text file of instructions, such as a `SKILL.md`, that the model reads when it needs it; scripts beside it are not run. All of this stays on the device where you added it, and the model asks before it uses one.
+
+## Code Mode
+
+On a computer you can open a folder and ask about its files, or ask for changes. The model lists, searches and reads files in that folder by itself. Before it changes a file or runs a command, the app shows you the change or the command and waits for your yes. **Undo changes** puts back the files the model changed in that chat; what a command did stays done. A command is not held inside the folder: it can do anything that you can, so read it before you say yes. These chats stay on the computer, and what the model reads is sent to your halOS. A phone has no Code Mode.
 
 ## Notifications
 

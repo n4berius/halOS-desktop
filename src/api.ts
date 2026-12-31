@@ -21,6 +21,8 @@ export interface ToolServers {
 }
 /** A tool of a server that the project has on, or one of its skills to read. */
 export interface Offered { server: string; serverName: string; name: string; description?: string; parameters: unknown; skill?: boolean }
+/** A folder that Code Mode may look into, with its chats. */
+export interface CodeFolder { id: string; path: string; chats: { id: string; title: string; updated: number }[] }
 export interface SavedChat { id: string; title: string; updated: number; project?: string }
 export interface ProjectName { id: string; name: string; updated: number }
 /** Instructions and text files that go with every chat of the project. halOS keeps them. */
@@ -75,6 +77,16 @@ export const api = {
   saveProject: (id: string, project: Project, owner: string) => ask<void>('save_project', { id, project, owner }),
   removeProject: (id: string) => ask<void>('delete_project', { id }),
   /** No messages: takes up a reply that halOS went on writing. */
+  // Code Mode, on a computer only. A phone has none of these.
+  codeFolders: () => ask<CodeFolder[]>('code_folders'),
+  codeOpen: (id: string) => ask<string | null>('code_open', { id }),
+  codeClose: (folder: string) => ask<void>('code_close', { folder }),
+  codeChat: (folder: string, chat: string) => ask<{ messages: Message[]; changed: number }>('code_chat', { folder, chat }),
+  codeSave: (folder: string, chat: string, title: string, messages: Message[]) => ask<void>('code_save', { folder, chat, title, messages }),
+  codeDelete: (folder: string, chat: string) => ask<void>('code_delete', { folder, chat }),
+  codeTool: (folder: string, chat: string, tool: string, args: unknown) => ask<string>('code_tool', { folder, chat, tool, args }),
+  codeStop: (chat: string) => ask<void>('code_stop', { chat }),
+  codeUndo: (folder: string, chat: string) => ask<number>('code_undo', { folder, chat }),
   toolServers: () => ask<ToolServers>('tool_servers'),
   addToolServer: (id: string, name: string, at: string) => ask<void>('add_tool_server', { id, name, at }),
   addSkill: (id: string, file: string, text: string) => ask<void>('add_skill', { id, file, text }),

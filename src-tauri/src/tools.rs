@@ -223,7 +223,7 @@ pub async fn add_tool_server(
 
 /// Whether the app is the Flatpak, which was given the right to start the computer's programs.
 #[cfg(desktop)]
-fn flatpak() -> bool {
+pub fn flatpak() -> bool {
     Path::new("/.flatpak-info").exists()
 }
 
@@ -234,13 +234,18 @@ fn may_run(info: &str) -> bool {
         .any(|l| l.trim() == "org.freedesktop.Flatpak=talk")
 }
 
+#[cfg(desktop)]
+pub fn may_leave_flatpak() -> bool {
+    std::fs::read_to_string("/.flatpak-info").is_ok_and(|i| may_run(&i))
+}
+
 /// Asked by the app itself, not by its page: nothing on the page can have a program run that the
 /// person didn't see here.
 #[cfg(desktop)]
 fn allow_program(handle: &AppHandle, command: &str) -> Result<(), Problem> {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-    if flatpak() && !std::fs::read_to_string("/.flatpak-info").is_ok_and(|i| may_run(&i)) {
+    if flatpak() && !may_leave_flatpak() {
         return Err(Failed::new(
             "Running programs is switched off for this Flatpak. To switch it on in Flatseal, add org.freedesktop.Flatpak under Session Bus, Talks.",
         )
@@ -424,7 +429,7 @@ fn refused(e: rmcp::ServiceError) -> Problem {
 }
 
 /// The start and the end of a long answer.
-fn short(text: String) -> String {
+pub fn short(text: String) -> String {
     let all: Vec<char> = text.chars().collect();
     if all.len() <= MOST {
         return text;
