@@ -59,7 +59,7 @@ Commit messages follow [Conventional Commits 1.0.0](https://www.conventionalcomm
 The **Checks** workflow runs for every pull request and for every change on `main`. To run the same on your computer, after `npm ci --ignore-scripts`:
 
 ```
-npm run build
+npm run build && node --test tests/pair.mjs tests/chart.mjs
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace

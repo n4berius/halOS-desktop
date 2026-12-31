@@ -3,6 +3,7 @@
 import { Fragment } from 'preact'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks'
 import { api, type CodeFolder, type Message, type ProjectName, type SavedChat, type Status, type Where } from '../api'
+import { CHART_HINT } from '../chartdata'
 import { Markdown } from '../markdown'
 import { newId } from '../id'
 import { answer, preamble, type Call, type Tools } from '../talk'
@@ -105,11 +106,11 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
     const me: Message = { role: 'assistant', text: '', thinking: '' }
     const asked = [...chat.list]
     // The project as it is now, so that a change made on another device counts.
-    let system = ''
+    let system = CHART_HINT
     let tools: Tools | undefined
     if (chat.project && !taken && projects?.some((p) => p.id === chat.project)) {
       try {
-        system = preamble(await api.project(chat.project))
+        system = [CHART_HINT, preamble(await api.project(chat.project))].filter(Boolean).join('\n\n')
         const offered = await api.projectTools(chat.project)
         if (offered.length) {
           tools = {
@@ -290,7 +291,7 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
                   {m.tools?.map((t, n) => (
                     <details key={n}><summary class="mut">Used {t.name}{t.server && ' from ' + t.server}</summary><div class="mut pre">{t.args + '\n\n' + t.result}</div></details>
                   ))}
-                  {m.text ? <Markdown text={m.text} /> : busy && i === now.list.length - 1 && !now.waits && <p class="mut">Writing</p>}
+                  {m.text ? <Markdown text={m.text} writing={busy && i === now.list.length - 1} /> : busy && i === now.list.length - 1 && !now.waits && <p class="mut">Writing</p>}
                   {now.waits && i === now.list.length - 1 && <Allow chat={now} />}
                   {m.error && <p class="err">{m.error}</p>}
                   {m.stopped && <p class="mut">Stopped.</p>}
