@@ -2,11 +2,12 @@
 // them, so they are the same as on its web page.
 import { Fragment } from 'preact'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks'
-import { api, type Message, type ProjectName, type SavedChat, type Status, type Where } from '../api'
+import { api, type CodeFolder, type Message, type ProjectName, type SavedChat, type Status, type Where } from '../api'
 import { Markdown } from '../markdown'
 import { newId } from '../id'
 import { answer, preamble, type Call, type Tools } from '../talk'
 import { Ask, Copy, Logo } from '../ui'
+import { CodeChat, forget, short } from './code'
 import { ProjectPage } from './project'
 
 interface Open {
@@ -28,6 +29,11 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
   /** None: halOS is older than projects, or didn't answer yet. */
   const [projects, setProjects] = useState<ProjectName[] | null>(null)
   const [naming, setNaming] = useState<string | null>(null)
+  /** None: a phone, which has no Code Mode. */
+  const [folders, setFolders] = useState<CodeFolder[] | null>(null)
+  /** The folder and chat of Code Mode that is on the screen. */
+  const [code, setCode] = useState<{ folder: string; chat: string } | null>(null)
+  const [closing, setClosing] = useState<{ folder: CodeFolder; chat?: CodeFolder['chats'][number] } | null>(null)
   const [draft, setDraft] = useState('')
   const [drawer, setDrawer] = useState(false)
   const [asking, setAsking] = useState<SavedChat | 'out' | null>(null)
@@ -42,8 +48,10 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
     api.chats().then(setChats, () => {})
     api.projects().then(setProjects, () => {})
   }
+  const loadFolders = () => api.codeFolders().then(setFolders, () => {})
   useEffect(() => {
     load()
+    void loadFolders()
     const again = setInterval(load, 15000)
     return () => clearInterval(again)
   }, [])
@@ -145,6 +153,7 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
   const again = () => { open.current.list.pop(); void reply() }
   const show = async (c: SavedChat) => {
     setDrawer(false)
+    setCode(null)
     if (c.id === open.current.id) return
     try {
       const { messages } = await api.chat(c.id)
@@ -152,7 +161,29 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
       redraw(0)
     } catch (e) { setError((e as Error).message) }
   }
-  const startNew = (project?: string) => { open.current = fresh(project); setDrawer(false); redraw(0) }
+  const startNew = (project?: string) => { open.current = fresh(project); setCode(null); setDrawer(false); redraw(0) }
+  const showCode = (folder: CodeFolder, chat = folder.chats[0]?.id ?? newId()) => { setCode({ folder: folder.id, chat }); setDrawer(false) }
+  const openFolder = async () => {
+    try {
+      const id = await api.codeOpen(newId())
+      if (!id) return
+      const all = await api.codeFolders()
+      setFolders(all)
+      const folder = all.find((f) => f.id === id)
+      if (folder) showCode(folder)
+    } catch (e) { setError((e as Error).message) }
+  }
+  const close = async () => {
+    const { folder, chat } = closing!
+    setClosing(null)
+    try {
+      forget(chat ? [chat.id] : [...folder.chats.map((c) => c.id), ...(code?.folder === folder.id ? [code.chat] : [])])
+      if (chat) await api.codeDelete(folder.id, chat.id)
+      else await api.codeClose(folder.id)
+      if (code && (chat ? code.chat === chat.id : code.folder === folder.id)) setCode(null)
+      await loadFolders()
+    } catch (e) { setError((e as Error).message) }
+  }
   const makeProject = async () => {
     const name = naming?.trim()
     if (!name || !status) return
@@ -173,13 +204,14 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
     } catch (e) { setError((e as Error).message) }
   }
 
+  const folder = folders?.find((f) => f.id === code?.folder)
   const busy = !!now.stop
   const running = !!status?.running
   // A chat of a project that is gone is a chat like any other.
   const project = projects?.find((p) => p.id === now.project)
   const loose = chats.filter((c) => !projects?.some((p) => p.id === c.project))
   const row = (c: SavedChat, inside?: boolean) => (
-    <div key={c.id} class={(c.id === now.id ? 'item on' : 'item') + (inside ? ' inside' : '')}>
+    <div key={c.id} class={(!code && c.id === now.id ? 'item on' : 'item') + (inside ? ' inside' : '')}>
       <button type="button" class="title" onClick={() => show(c)}>{c.title}</button>
       <button type="button" class="x" aria-label={'Delete ' + c.title} onClick={() => setAsking(c)}>×</button>
     </div>
@@ -190,10 +222,26 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
         <div class="row brand"><Logo size={24} /><b>halOS</b></div>
         <button type="button" class="b wide" onClick={() => startNew()}>New chat</button>
         <nav aria-label="Projects and chats">
+          {folders && <div class="lab">Code</div>}
+          {folders?.map((f) => (
+            <Fragment key={f.id}>
+              <div class={f.id === folder?.id ? 'item on' : 'item'}>
+                <button type="button" class="title" title={f.path} onClick={() => showCode(f)}>{short(f.path)}</button>
+                <button type="button" class="x" aria-label={'Close ' + short(f.path)} onClick={() => setClosing({ folder: f })}>×</button>
+              </div>
+              {f.id === folder?.id && f.chats.map((h) => (
+                <div key={h.id} class={h.id === code!.chat ? 'item on inside' : 'item inside'}>
+                  <button type="button" class="title" onClick={() => showCode(f, h.id)}>{h.title}</button>
+                  <button type="button" class="x" aria-label={'Delete ' + h.title} onClick={() => setClosing({ folder: f, chat: h })}>×</button>
+                </div>
+              ))}
+            </Fragment>
+          ))}
+          {folders && <button type="button" class="add" onClick={() => void openFolder()}>+ Open a folder</button>}
           {projects && <div class="lab">Projects</div>}
           {projects?.map((p) => (
             <Fragment key={p.id}>
-              <div class={p.id === now.project && !now.id ? 'item on' : 'item'}>
+              <div class={!code && p.id === now.project && !now.id ? 'item on' : 'item'}>
                 <button type="button" class="title" onClick={() => startNew(p.id)}>{p.name}</button>
               </div>
               {p.id === now.project && chats.filter((c) => c.project === p.id).map((c) => row(c, true))}
@@ -210,6 +258,9 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
         </div>
       </aside>
       {drawer && <div class="shade" onClick={() => setDrawer(false)} />}
+      {code && folder ? (
+        <CodeChat key={code.chat} server={server} status={status} folder={folder} id={code.chat} saved={() => void loadFolders()} menu={() => setDrawer(true)} another={() => showCode(folder, newId())} />
+      ) : (
       <main>
         <header class="row">
           <button type="button" class="b menu" aria-label="Chats" onClick={() => setDrawer(true)}>☰</button>
@@ -270,6 +321,12 @@ export function Chat({ server, signOut }: { server: Where; signOut: () => Promis
             : <button class="b p" disabled={!draft.trim() || !status}>Send</button>}
         </form>
       </main>
+      )}
+      {closing && (
+        <Ask title={closing.chat ? 'Delete this chat?' : 'Close this folder?'} ok={closing.chat ? 'Delete' : 'Close'} cancel={() => setClosing(null)} run={() => void close()}>
+          <p class="mut">{closing.chat ? closing.chat.title : 'Its code chats are deleted from this computer. The folder and its files stay as they are.'}</p>
+        </Ask>
+      )}
       {asking && (
         <Ask
           title={asking === 'out' ? 'Sign out of ' + server.hostname + '?' : 'Delete this chat?'}

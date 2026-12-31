@@ -38,7 +38,7 @@ tauri-plugin-halos-android = { path = "../plugins/android" }
 gethostname = "1"
 # Tool servers that are a program, and the app's own question before one is added.
 rmcp = { version = "3.17", default-features = false, features = ["transport-child-process"] }
-tokio = { version = "1", features = ["process"] }
+tokio = { version = "1", features = ["io-util", "process"] }
 tauri-plugin-dialog = "2"
 # To open a link of halOS's page in the system's browser. The window itself gets none of it.
 tauri-plugin-opener = "2"

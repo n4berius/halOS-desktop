@@ -4,6 +4,8 @@
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(desktop)]
+mod code;
 mod commands;
 #[cfg(desktop)]
 mod desktop;
@@ -51,6 +53,8 @@ pub fn run() {
             let (store, device) = (Arc::new(file), String::from("A phone"));
             app.manage(commands::App::new(store, device));
             #[cfg(desktop)]
+            app.manage(code::Running::default());
+            #[cfg(desktop)]
             notify::start(
                 app.handle().clone(),
                 app.path().app_data_dir()?.join("alerts.json"),
@@ -78,6 +82,24 @@ pub fn run() {
             tools::switch_tool_server,
             tools::project_tools,
             tools::use_tool,
+            #[cfg(desktop)]
+            code::code_folders,
+            #[cfg(desktop)]
+            code::code_open,
+            #[cfg(desktop)]
+            code::code_close,
+            #[cfg(desktop)]
+            code::code_chat,
+            #[cfg(desktop)]
+            code::code_save,
+            #[cfg(desktop)]
+            code::code_delete,
+            #[cfg(desktop)]
+            code::code_tool,
+            #[cfg(desktop)]
+            code::code_stop,
+            #[cfg(desktop)]
+            code::code_undo,
             commands::send,
             commands::stop,
             commands::wake,
@@ -171,6 +193,32 @@ mod tests {
         assert_eq!(capability.get("remote"), None);
     }
 
+    /// Code Mode reads and changes files and runs commands, so only a computer's page has it.
+    #[test]
+    fn a_computer_adds_only_code_mode() {
+        let capability = parse(include_str!("../capabilities/desktop.json"));
+        assert_eq!(capability["windows"], json!(["main"]));
+        assert_eq!(
+            capability["platforms"],
+            json!(["linux", "macOS", "windows"])
+        );
+        assert_eq!(
+            capability["permissions"],
+            json!([
+                "allow-code-folders",
+                "allow-code-open",
+                "allow-code-close",
+                "allow-code-chat",
+                "allow-code-save",
+                "allow-code-delete",
+                "allow-code-tool",
+                "allow-code-stop",
+                "allow-code-undo"
+            ])
+        );
+        assert_eq!(capability.get("remote"), None);
+    }
+
     /// The window's security settings, in full. A change to them is made here as well.
     #[test]
     fn the_page_is_locked_down() {
@@ -180,7 +228,7 @@ mod tests {
                 "csp": "default-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
                 "freezePrototype": true,
                 // Without this list, every file in capabilities/ would be switched on.
-                "capabilities": ["main", "android"]
+                "capabilities": ["main", "android", "desktop"]
             })
         );
     }

@@ -120,3 +120,48 @@ commands.allow = ["use_tool"]
 identifier = "allow-add-skill"
 description = "Allows add_skill."
 commands.allow = ["add_skill"]
+
+[[permission]]
+identifier = "allow-code-folders"
+description = "Allows code_folders."
+commands.allow = ["code_folders"]
+
+[[permission]]
+identifier = "allow-code-open"
+description = "Allows code_open."
+commands.allow = ["code_open"]
+
+[[permission]]
+identifier = "allow-code-close"
+description = "Allows code_close."
+commands.allow = ["code_close"]
+
+[[permission]]
+identifier = "allow-code-chat"
+description = "Allows code_chat."
+commands.allow = ["code_chat"]
+
+[[permission]]
+identifier = "allow-code-save"
+description = "Allows code_save."
+commands.allow = ["code_save"]
+
+[[permission]]
+identifier = "allow-code-delete"
+description = "Allows code_delete."
+commands.allow = ["code_delete"]
+
+[[permission]]
+identifier = "allow-code-tool"
+description = "Allows code_tool."
+commands.allow = ["code_tool"]
+
+[[permission]]
+identifier = "allow-code-stop"
+description = "Allows code_stop."
+commands.allow = ["code_stop"]
+
+[[permission]]
+identifier = "allow-code-undo"
+description = "Allows code_undo."
+commands.allow = ["code_undo"]
