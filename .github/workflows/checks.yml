@@ -36,6 +36,11 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm xvfb xauth webkit2gtk-driver
       - name: Install the Rust that rust-toolchain.toml names
         run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal -c rustfmt,clippy
+      # DESIGN.md is halOS's, word for word. A difference only warns: halOS changes on its own time.
+      - name: Is DESIGN.md still halOS's?
+        run: |
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/n4berius/halOS/main/DESIGN.md | cmp -s - DESIGN.md ||
+            echo "::warning file=DESIGN.md::DESIGN.md differs from halOS's main, or it could not be fetched. Copy halOS's file over it."
       # Without the packages' own install scripts: none is needed to build the app.
       - run: node --version && npm ci --ignore-scripts --no-audit --no-fund
       - name: The page
