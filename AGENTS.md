@@ -31,6 +31,12 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you commit: commit messages, chec
 - **Platforms:** the app is meant for Windows (x86 and ARM, not signed), Linux (x86 and ARM: deb, rpm, AppImage, Flatpak), macOS and Android (an APK to sideload). Only Linux and Android (ARM, debug) are built today. The Android project is generated (`tauri android init`) and not committed. Keep what every platform can do in `lib.rs`. Put what only a computer can do in a module behind `#[cfg(desktop)]`, with a capability that names those platforms only.
 - **The identifier** `io.github.n4berius.halos` stays. Changing it after someone installed the app would lose their data, and make a different app on Android. It has only letters, digits and dots, which every platform accepts.
 
+## Version numbers
+
+A version is `A.B.C`, and each part is a single digit, 0 to 9: never two digits. Counting carries over: after `0.3.9` comes `0.4.0`, and after `0.9.9` comes `1.0.0`.
+
+halOS, halOS Desktop and halOS Nexus each have their own number. Versions already released keep theirs. [CONTRIBUTING.md](CONTRIBUTING.md#versions) says where the number is written. A test refuses a part with two digits.
+
 ## Safety
 
 The app is meant to run an agent that works on people's files.
