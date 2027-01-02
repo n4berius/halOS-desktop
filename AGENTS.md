@@ -33,13 +33,9 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you commit: commit messages, chec
 
 ## Version numbers
 
-Three numbers, such as `0.4.0`. halOS, halOS Desktop and halOS Nexus each have their own.
+A version is `A.B.C`, and each part is a single digit, 0 to 9: never two digits. Counting carries over: after `0.3.9` comes `0.4.0`, and after `0.9.9` comes `1.0.0`.
 
-- **A release with new features** raises the middle number and sets the last to 0: `0.3.9` to `0.4.0`, not `0.3.10`.
-- **A release with only fixes** raises the last number: `0.4.0` to `0.4.1`.
-- **`1.0.0`** is the maintainer's decision.
-
-The whole release counts: if a feature joins a version that was meant for fixes only, renumber it (`0.4.1` becomes `0.5.0`). Released versions keep their numbers. [CONTRIBUTING.md](CONTRIBUTING.md#versions) says where the number is written.
+halOS, halOS Desktop and halOS Nexus each have their own number. Versions already released keep theirs. [CONTRIBUTING.md](CONTRIBUTING.md#versions) says where the number is written. A test refuses a part with two digits.
 
 ## Safety
 
